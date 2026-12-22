@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:," />
-<title>Passport Photo Sheet Maker</title>
+<title>PassSheet — Passport Photo Sheet Maker</title>
+<meta name="description" content="PassSheet makes print-ready passport photo sheets (single or couple) on a 4 × 6 inch, 300 DPI sheet. Everything runs on your device — nothing is uploaded." />
+<meta property="og:title" content="PassSheet — Passport Photo Sheet Maker" />
+<meta property="og:description" content="Make print-ready passport photo sheets on a 4 × 6 inch, 300 DPI sheet, right in your browser." />
+<meta property="og:type" content="website" />
 <style>
   :root{
     --bg:#f4f6f9; --panel:#ffffff; --ink:#17202b; --muted:#64748b;
@@ -35,6 +39,8 @@
   .wrap{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:14px;align-items:start}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:16px}
   .sheet-panel{position:sticky;top:14px}
+  .brand{font-size:21px;line-height:1.2;margin:0 0 4px;letter-spacing:-.01em}
+  .brand span{color:var(--muted);font-size:13.5px;font-weight:400;letter-spacing:0}
   .spec{color:var(--muted);font-size:13.5px;margin:0 0 12px}
   .spec strong{color:var(--ink)}
   h2{font-size:14.5px;margin:18px 0 8px;color:var(--ink)}
@@ -171,6 +177,7 @@
 <body>
 <main class="wrap">
   <section class="panel" aria-label="Photo and controls">
+    <h1 class="brand">PassSheet <span>· Passport Photo Sheet Maker</span></h1>
     <p class="spec"><strong>4 × 6 inch print sheet</strong> · 300 DPI · 1200 × 1800 px · processed on this device, nothing is uploaded</p>
 
     <div class="drop has-photo" id="drop">
@@ -1438,7 +1445,7 @@ X.B(E,Y);return E}return J}())
 <script>
 "use strict";
 /* ================================================================
-   Passport Photo Sheet Maker — web version.
+   PassSheet — Passport Photo Sheet Maker, web version.
    Ported 1:1 from the Python desktop app: constants, layout engine,
    automatic crop maths and the dependency-free PSD writer
    (ZIP-compressed, with RLE fallback).

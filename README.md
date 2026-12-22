@@ -1,4 +1,4 @@
-# Passport Photo Sheet Maker
+# PassSheet — Passport Photo Sheet Maker
 
 Make print-ready passport photo sheets in your browser. Photos are processed
 on your device — nothing is uploaded.
