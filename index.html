@@ -122,9 +122,12 @@
   .spinner{width:15px;height:15px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--accent);animation:spin .8s linear infinite;flex:none}
   @keyframes spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
-  .exports{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .exports{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
   .exports .btn{padding:11px 8px}
+  .print-btn{margin-top:12px;min-height:48px}
   .print-note{margin:12px 0 0}
+  /* print-only sheet: hidden on screen, the only thing that prints */
+  #printSheet{display:none}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   /* phones / small screens: larger text, 44px tap targets, no sideways scroll.
      Desktop (>=861px) rules above are untouched. */
@@ -165,6 +168,22 @@
     button,.btn,.types label,.check,.qty button,.exports .btn,
     .tilt-steps .btn,.tilt-reset{min-height:44px;min-width:44px}
     input[type="range"]{height:44px;min-height:44px}
+  }
+  /* One-click printing: only the finished sheet, at exact 4 x 6 inch
+     size with no page margin, so photos keep their true millimetre size. */
+  @page{size:4in 6in;margin:0}
+  @media print{
+    html,body{margin:0;padding:0;background:#fff;overflow:hidden}
+    body>*:not(#printSheet){display:none !important}
+    #printSheet{
+      display:block !important;width:4in;height:6in;
+      margin:0;padding:0;overflow:hidden;
+      page-break-after:avoid;break-after:avoid;
+    }
+    #printSheet img{
+      display:block;width:4in;height:6in;max-width:none;
+      margin:0;padding:0;border:0;
+    }
   }
 </style>
 </head>
@@ -258,13 +277,15 @@
       <div class="processing" id="processing" hidden><span class="spinner" aria-hidden="true"></span>Processing…</div>
       <div class="placeholder" id="sheetPlaceholder" hidden>Generate a sheet to preview it here.</div>
     </div>
+    <button type="button" class="btn primary print-btn" id="printSheetBtn" disabled>Print sheet</button>
     <div class="exports">
       <button type="button" class="btn" id="exportJpegBtn">Export JPEG</button>
       <button type="button" class="btn" id="exportPsdBtn">Export PSD (layered)</button>
     </div>
-    <p class="hint print-note">Print the JPEG at <strong>100% actual size</strong> on 4 × 6 inch paper — not “fit to page” — so each photo keeps its true millimetre size. The PSD keeps every photo on its own layer for Photoshop, ZIP-compressed with no quality loss.</p>
+    <p class="hint print-note"><strong>Print sheet</strong> opens your printer dialog with only the finished sheet at exact 4 × 6 inch size. In the dialog choose <strong>4 × 6 paper</strong>, <strong>Actual size / 100%</strong> (not “fit to page”), and <strong>borderless</strong> if your printer offers it — your browser and printer remember these settings for next time. A downloaded file can’t start printing by itself, so this one click plus confirming in the dialog is the closest possible. The PSD keeps every photo on its own layer for Photoshop, ZIP-compressed with no quality loss.</p>
   </section>
 </main>
+<div id="printSheet" aria-hidden="true"><img id="printSheetImg" alt="" /></div>
 <script>
 /* pako 2.1.0 inflate (MIT/Zlib) - inlined; satisfies UTIF.
    No file request. */
@@ -1590,7 +1611,8 @@ var els = {
   guides: $("guides"), generate: $("generateBtn"),
   processing: $("processing"),
   sheet: $("sheet"), sheetPlaceholder: $("sheetPlaceholder"),
-  exportJpeg: $("exportJpegBtn"), exportPsd: $("exportPsdBtn")
+  exportJpeg: $("exportJpegBtn"), exportPsd: $("exportPsdBtn"),
+  printSheet: $("printSheetBtn"), printImg: $("printSheetImg")
 };
 var WORK_MAX = 2200;          /* working copy cap: plenty for a 413px tile, kind to phone memory */
 /* The TIFF decoder (above) and the sample photos (below) are embedded
@@ -2115,6 +2137,7 @@ function updateSheetVisibility() {
     ? "Generate a sheet to preview it here." : "Load a photograph to begin.";
   els.exportJpeg.disabled = !showSheet;
   els.exportPsd.disabled = !showSheet;
+  els.printSheet.disabled = !showSheet;
 }
 function generate() {
   if (!state.source || !state.crop) return;
@@ -2562,6 +2585,58 @@ els.exportPsd.addEventListener("click", function () {
       els.exportPsd.disabled = false;
     }
   }, 30);
+});
+
+/* ---------- one-click printing ----------
+   Browsers cannot print silently or set printer options, and a
+   downloaded PSD/JPEG cannot start printing on its own. Closest
+   possible: render the full 1200x1800 sheet into the print-only
+   container (exact 4in x 6in via @page/@media print above) and open
+   the print dialog; the browser/printer remember the user's settings. */
+var printObjectUrl = null;
+var printSheetReady = false;
+function clearPrintSheet() {
+  printSheetReady = false;
+  els.printImg.removeAttribute("src");
+  if (printObjectUrl) { URL.revokeObjectURL(printObjectUrl); printObjectUrl = null; }
+}
+window.addEventListener("afterprint", clearPrintSheet);
+window.addEventListener("beforeprint", function () {
+  /* Browser-menu printing (Ctrl/Cmd+P) gets the same sheet-only page. */
+  if (!printSheetReady && state.generated && state.source) {
+    els.printImg.src = renderFullSheet().toDataURL("image/jpeg", 0.96);
+    printSheetReady = true;
+  }
+});
+els.printSheet.addEventListener("click", function () {
+  if (!state.generated || !state.source) return;
+  clearPrintSheet();
+  els.printSheet.disabled = true;
+  setStatus("Preparing sheet for printing…");
+  renderFullSheet().toBlob(function (blob) {
+    els.printSheet.disabled = !(state.generated && state.source);
+    if (!blob) { setStatus("Could not prepare the sheet for printing in this browser.", true); return; }
+    printObjectUrl = URL.createObjectURL(blob);
+    var opened = false;
+    function openPrintDialog() {
+      if (opened) return;
+      opened = true;
+      printSheetReady = true;
+      setStatus("Opening print dialog — choose 4 × 6 paper, Actual size / 100%, and borderless if available.");
+      try {
+        window.print();
+      } catch (e) {
+        setStatus("The print dialog was blocked here. Use your browser’s Print menu instead — only the finished sheet will print, at exact 4 × 6 inch size.", true);
+      }
+    }
+    els.printImg.onload = openPrintDialog;
+    els.printImg.onerror = function () {
+      clearPrintSheet();
+      setStatus("Could not prepare the sheet for printing in this browser.", true);
+    };
+    els.printImg.src = printObjectUrl;
+    if (els.printImg.complete && els.printImg.naturalWidth) openPrintDialog();
+  }, "image/jpeg", 0.96);
 });
 
 /* ---------- wiring ---------- */
