@@ -172,10 +172,12 @@
   /* One-click printing: only the finished sheet, at exact 4 x 6 inch
      size with no page margin, so photos keep their true millimetre size. */
   @page{size:4in 6in;margin:0}
+  @page sheet{size:4in 6in;margin:0}
   @media print{
-    html,body{margin:0;padding:0;background:#fff;overflow:hidden}
+    html,body{width:4in;height:6in;margin:0;padding:0;background:#fff;overflow:hidden}
     body>*:not(#printSheet){display:none !important}
     #printSheet{
+      page:sheet;
       display:block !important;width:4in;height:6in;
       margin:0;padding:0;overflow:hidden;
       page-break-after:avoid;break-after:avoid;
@@ -278,11 +280,13 @@
       <div class="placeholder" id="sheetPlaceholder" hidden>Generate a sheet to preview it here.</div>
     </div>
     <button type="button" class="btn primary print-btn" id="printSheetBtn" disabled>Print sheet</button>
+    <button type="button" class="btn" id="browserPrintBtn" disabled style="width:100%;margin-top:8px">Print directly (browser dialog)</button>
     <div class="exports">
       <button type="button" class="btn" id="exportJpegBtn">Export JPEG</button>
       <button type="button" class="btn" id="exportPsdBtn">Export PSD (layered)</button>
     </div>
-    <p class="hint print-note"><strong>Print sheet</strong> opens your printer dialog with only the finished sheet at exact 4 × 6 inch size. In the dialog choose <strong>4 × 6 paper</strong>, <strong>Actual size / 100%</strong> (not “fit to page”), and <strong>borderless</strong> if your printer offers it — your browser and printer remember these settings for next time. A downloaded file can’t start printing by itself, so this one click plus confirming in the dialog is the closest possible. The PSD keeps every photo on its own layer for Photoshop, ZIP-compressed with no quality loss.</p>
+    <p class="status" id="printStatus" role="status" aria-live="polite"></p>
+    <p class="hint print-note"><strong>Print sheet</strong> opens a print-ready PDF whose page is exactly <strong>4 × 6 inch</strong>, so the print dialog should select 4 × 6 paper instead of A4. In the PDF viewer press <strong>Print</strong> and choose <strong>Actual size / 100%</strong> (not “fit to page”), <strong>borderless</strong> if available. A web page cannot force your printer’s paper choice: if the dialog still shows A4, change the paper to 4 × 6 once and your browser/printer should remember it. <strong>Print directly</strong> opens the browser print dialog for the sheet only and also asks for 4 × 6 paper, but some browsers ignore that request and keep their A4 default — the PDF is the reliable way to get 4 × 6. Inside Muse, where print dialogs are blocked, <strong>Print sheet</strong> opens or downloads that same PDF. The PSD keeps every photo on its own layer for Photoshop, ZIP-compressed with no quality loss.</p>
   </section>
 </main>
 <div id="printSheet" aria-hidden="true"><img id="printSheetImg" alt="" /></div>
@@ -1612,7 +1616,8 @@ var els = {
   processing: $("processing"),
   sheet: $("sheet"), sheetPlaceholder: $("sheetPlaceholder"),
   exportJpeg: $("exportJpegBtn"), exportPsd: $("exportPsdBtn"),
-  printSheet: $("printSheetBtn"), printImg: $("printSheetImg")
+  printSheet: $("printSheetBtn"), printImg: $("printSheetImg"),
+  printStatus: $("printStatus"), browserPrint: $("browserPrintBtn")
 };
 var WORK_MAX = 2200;          /* working copy cap: plenty for a 413px tile, kind to phone memory */
 /* The TIFF decoder (above) and the sample photos (below) are embedded
@@ -2138,6 +2143,7 @@ function updateSheetVisibility() {
   els.exportJpeg.disabled = !showSheet;
   els.exportPsd.disabled = !showSheet;
   els.printSheet.disabled = !showSheet;
+  els.browserPrint.disabled = !showSheet;
 }
 function generate() {
   if (!state.source || !state.crop) return;
@@ -2588,51 +2594,218 @@ els.exportPsd.addEventListener("click", function () {
 });
 
 /* ---------- one-click printing ----------
-   Browsers cannot print silently or set printer options, and a
-   downloaded PSD/JPEG cannot start printing on its own. Closest
-   possible: render the full 1200x1800 sheet into the print-only
-   container (exact 4in x 6in via @page/@media print above) and open
-   the print dialog; the browser/printer remember the user's settings. */
+   "Print sheet" opens a print-ready PDF: one page, exactly
+   288 x 432 pt (4 x 6 inch), sheet image full-bleed with no margins.
+   The PDF page size is what makes the print dialog select 4 x 6
+   paper instead of defaulting to A4 - HTML @page size is only a
+   request, and Chrome/printer defaults often override it (the user
+   saw exactly that on the published site: dialog opened, paper A4).
+   Try opening the PDF in a new tab first; if that is blocked (or
+   inside Muse, where print dialogs are blocked silently), download
+   it. Either way the status line next to the button says what
+   happened - never a silent failure.
+
+   "Print directly (browser dialog)" renders the full 1200x1800 sheet
+   into the print-only container (exact 4in x 6in via the named
+   @page above, sheet only) and opens window.print(). If that
+   produces no print event at all, it falls back to the same PDF. */
 var printObjectUrl = null;
 var printSheetReady = false;
+var printStarted = false;
+function setPrintStatus(msg, isError) {
+  setStatus(msg, isError);
+  if (els.printStatus) {
+    els.printStatus.textContent = msg;
+    els.printStatus.classList.toggle("error", !!isError);
+  }
+}
 function clearPrintSheet() {
   printSheetReady = false;
   els.printImg.removeAttribute("src");
   if (printObjectUrl) { URL.revokeObjectURL(printObjectUrl); printObjectUrl = null; }
 }
-window.addEventListener("afterprint", clearPrintSheet);
+window.addEventListener("afterprint", function () {
+  printStarted = true;
+  clearPrintSheet();
+});
 window.addEventListener("beforeprint", function () {
+  printStarted = true;
   /* Browser-menu printing (Ctrl/Cmd+P) gets the same sheet-only page. */
   if (!printSheetReady && state.generated && state.source) {
     els.printImg.src = renderFullSheet().toDataURL("image/jpeg", 0.96);
     printSheetReady = true;
   }
 });
+function isEmbeddedView() {
+  try { return window.self !== window.top; } catch (e) { return true; }
+}
+function asciiBytes(s) {
+  var out = new Uint8Array(s.length);
+  for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
+  return out;
+}
+function buildPrintPdfBytes(jpegBytes) {
+  /* Minimal one-page PDF embedding the sheet JPEG as-is (DCTDecode,
+     no re-encode). Page box is exactly 4 x 6 inch; the content
+     stream scales the image to fill the whole page, edge to edge. */
+  var content = "q\n288 0 0 432 0 0 cm\n/Im1 Do\nQ\n";
+  var chunks = [], offsets = [], length = 0;
+  function push(bytes) { chunks.push(bytes); length += bytes.length; }
+  function pushAscii(s) { push(asciiBytes(s)); }
+  function addObject(num, body, streamBytes) {
+    offsets[num] = length;
+    pushAscii(num + " 0 obj\n" + body + "\n");
+    if (streamBytes) {
+      pushAscii("stream\n");
+      push(streamBytes);
+      pushAscii("\nendstream\n");
+    }
+    pushAscii("endobj\n");
+  }
+  pushAscii("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
+  addObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  addObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  addObject(3, "<< /Type /Page /Parent 2 0 R " +
+    "/MediaBox [0 0 288 432] /CropBox [0 0 288 432] " +
+    "/Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>");
+  addObject(4, "<< /Type /XObject /Subtype /Image /Width " + CANVAS_W +
+    " /Height " + CANVAS_H + " /ColorSpace /DeviceRGB " +
+    "/BitsPerComponent 8 /Filter /DCTDecode /Length " +
+    jpegBytes.length + " >>", jpegBytes);
+  addObject(5, "<< /Length " + content.length + " >>", asciiBytes(content));
+  var xref = length;
+  pushAscii("xref\n0 6\n0000000000 65535 f \n");
+  for (var i = 1; i <= 5; i++) {
+    pushAscii(("0000000000" + offsets[i]).slice(-10) + " 00000 n \n");
+  }
+  pushAscii("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" +
+    xref + "\n%%EOF\n");
+  return concatBytes(chunks);
+}
+function makePrintPdfBlob() {
+  /* Synchronous on purpose: generating inside the click keeps the
+     user gesture, so window.open below is not popup-blocked. */
+  var dataUrl = renderFullSheet().toDataURL("image/jpeg", 0.96);
+  var comma = dataUrl.indexOf(",");
+  if (dataUrl.indexOf("data:image/jpeg") !== 0 || comma < 0) {
+    throw new Error("sheet JPEG could not be created");
+  }
+  var bin = atob(dataUrl.slice(comma + 1));
+  var jpegBytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) jpegBytes[i] = bin.charCodeAt(i);
+  return new Blob([buildPrintPdfBytes(jpegBytes)],
+                  { type: "application/pdf" });
+}
+function deliverPrintPdf(reason) {
+  var blob, filename = exportStem() + ".pdf";
+  try {
+    blob = makePrintPdfBlob();
+  } catch (e) {
+    setPrintStatus("Could not make a print-ready PDF here (" + e.message +
+      "). Use Export JPEG instead and print it at 100% on 4 × 6 paper.", true);
+    return;
+  }
+  var pdfUrl = URL.createObjectURL(blob);
+  var opened = null;
+  try { opened = window.open(pdfUrl, "_blank"); } catch (e) { opened = null; }
+  if (opened && !opened.closed) {
+    try { opened.opener = null; } catch (e) { /* cross-origin tab */ }
+    setPrintStatus(reason + " I opened it in a new tab — press Print " +
+      "there and choose Actual size / 100% (not “fit to page”), " +
+      "borderless if available. If the paper still shows A4, change " +
+      "it to 4 × 6 once; your browser/printer should remember it.");
+    return;
+  }
+  download(blob, filename);
+  setPrintStatus(reason + " I downloaded it as " + filename +
+    " — open it, press Print, and choose Actual size / 100% " +
+    "(not “fit to page”), borderless if available. If the paper " +
+    "still shows A4, change it to 4 × 6 once; your browser/printer " +
+    "should remember it.");
+}
+var PRINT_PDF_REASON = "This PDF page is exactly 4 × 6 inch, so the " +
+  "print dialog should select 4 × 6 paper instead of A4.";
 els.printSheet.addEventListener("click", function () {
   if (!state.generated || !state.source) return;
+  els.printSheet.disabled = true;
+  els.browserPrint.disabled = true;
+  try {
+    deliverPrintPdf(isEmbeddedView()
+      ? "Printing is blocked inside Muse, so the print dialog cannot " +
+        "open here. " + PRINT_PDF_REASON
+      : PRINT_PDF_REASON);
+  } finally {
+    var ready = !!(state.generated && state.source);
+    els.printSheet.disabled = !ready;
+    els.browserPrint.disabled = !ready;
+  }
+});
+els.browserPrint.addEventListener("click", function () {
+  if (!state.generated || !state.source) return;
+  if (isEmbeddedView()) {
+    /* Print dialogs are blocked in the embedded Muse view; go
+       straight to the PDF so the click always does something. */
+    els.printSheet.disabled = true;
+    els.browserPrint.disabled = true;
+    try {
+      deliverPrintPdf("Printing is blocked inside Muse, so the print " +
+        "dialog cannot open here. " + PRINT_PDF_REASON);
+    } finally {
+      var ready = !!(state.generated && state.source);
+      els.printSheet.disabled = !ready;
+      els.browserPrint.disabled = !ready;
+    }
+    return;
+  }
   clearPrintSheet();
   els.printSheet.disabled = true;
-  setStatus("Preparing sheet for printing…");
+  els.browserPrint.disabled = true;
+  setPrintStatus("Preparing sheet for printing…");
   renderFullSheet().toBlob(function (blob) {
-    els.printSheet.disabled = !(state.generated && state.source);
-    if (!blob) { setStatus("Could not prepare the sheet for printing in this browser.", true); return; }
+    var ready = !!(state.generated && state.source);
+    els.printSheet.disabled = !ready;
+    els.browserPrint.disabled = !ready;
+    if (!blob) {
+      deliverPrintPdf("The sheet could not be prepared for the print " +
+        "dialog here. " + PRINT_PDF_REASON);
+      return;
+    }
     printObjectUrl = URL.createObjectURL(blob);
     var opened = false;
     function openPrintDialog() {
       if (opened) return;
       opened = true;
       printSheetReady = true;
-      setStatus("Opening print dialog — choose 4 × 6 paper, Actual size / 100%, and borderless if available.");
+      printStarted = false;
+      setPrintStatus("Opening browser print dialog — the sheet asks for 4 × 6 paper; if it shows A4, change the paper to 4 × 6, Actual size / 100%, borderless if available.");
+      /* Some browsers/webviews swallow window.print() silently even
+         at top level. If no print event (or dialog focus change)
+         shows up shortly after the call returns, deliver the PDF
+         instead of leaving the user with nothing. */
+      function markStarted() { printStarted = true; }
+      window.addEventListener("blur", markStarted);
+      document.addEventListener("visibilitychange", markStarted);
       try {
         window.print();
       } catch (e) {
-        setStatus("The print dialog was blocked here. Use your browser’s Print menu instead — only the finished sheet will print, at exact 4 × 6 inch size.", true);
+        window.removeEventListener("blur", markStarted);
+        document.removeEventListener("visibilitychange", markStarted);
+        deliverPrintPdf("The print dialog was blocked here. " + PRINT_PDF_REASON);
+        return;
       }
+      setTimeout(function () {
+        window.removeEventListener("blur", markStarted);
+        document.removeEventListener("visibilitychange", markStarted);
+        if (!printStarted) {
+          deliverPrintPdf("The print dialog did not open here. " + PRINT_PDF_REASON);
+        }
+      }, 1200);
     }
     els.printImg.onload = openPrintDialog;
     els.printImg.onerror = function () {
       clearPrintSheet();
-      setStatus("Could not prepare the sheet for printing in this browser.", true);
+      deliverPrintPdf("The sheet could not be prepared for the print " +
+        "dialog here. " + PRINT_PDF_REASON);
     };
     els.printImg.src = printObjectUrl;
     if (els.printImg.complete && els.printImg.naturalWidth) openPrintDialog();
@@ -2788,6 +2961,8 @@ window.PPSM = {
   formatTilt: formatTilt, buildPsdBytes: buildPsdBytes,
   buildPsdBytesAsync: buildPsdBytesAsync, patchJpegDpi: patchJpegDpi,
   renderPhoto: renderPhoto, renderFullSheet: renderFullSheet, generate: generate,
+  buildPrintPdfBytes: buildPrintPdfBytes, deliverPrintPdf: deliverPrintPdf,
+  isEmbeddedView: isEmbeddedView,
   state: state, TYPES: TYPES
 };
 
