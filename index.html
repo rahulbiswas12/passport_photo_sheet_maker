@@ -113,6 +113,10 @@
     box-shadow:0 2px 14px rgba(15,23,42,.18);
   }
   .sheet-box .placeholder{color:var(--muted);text-align:center;padding:40px 16px}
+  /* [hidden] must win over the canvas display:block above, otherwise a
+     removed photo's sheet stays visible beside the placeholder. */
+  .sheet-box canvas[hidden],.sheet-box .placeholder[hidden]{display:none}
+  .print-direct-btn{width:100%;margin-top:8px;padding:11px 8px}
   .processing{
     position:absolute;top:10px;right:10px;display:flex;align-items:center;gap:8px;
     background:var(--panel);border:1px solid var(--line-strong);border-radius:999px;
@@ -194,7 +198,7 @@
   <section class="panel" aria-label="Photo and controls">
     <p class="spec"><strong>4 × 6 inch print sheet</strong> · 300 DPI · 1200 × 1800 px · processed on this device, nothing is uploaded</p>
 
-    <div class="drop has-photo" id="drop">
+    <div class="drop" id="drop">
       <canvas id="preview" aria-label="Original photograph with crop outline. Drag to move the crop, scroll or pinch to zoom."></canvas>
       <div class="empty" id="dropEmpty">
         <span class="big">Drag &amp; drop a photograph here</span>
@@ -205,7 +209,7 @@
 
     <div class="row mt">
       <button type="button" class="btn" id="browseBtn">Browse…</button>
-      <button type="button" class="btn" id="removeBtn">Remove</button>
+      <button type="button" class="btn" id="removeBtn" disabled>Remove</button>
       <button type="button" class="btn sample" id="sampleSingleBtn">Sample: single</button>
       <button type="button" class="btn sample" id="sampleCoupleBtn">Sample: couple</button>
       <input type="file" id="fileInput" class="sr-only" accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,image/jpeg,image/png,image/bmp,image/webp,image/tiff" aria-label="Choose a photograph" />
@@ -275,18 +279,18 @@
   <section class="panel sheet-panel" aria-label="Print sheet">
     <h2>Print sheet preview</h2>
     <div class="sheet-box" id="sheetBox">
-      <canvas id="sheet" width="600" height="900" aria-label="Print sheet preview, 1200 by 1800 pixels at full size on export"></canvas>
+      <canvas id="sheet" width="600" height="900" hidden aria-label="Print sheet preview, 1200 by 1800 pixels at full size on export"></canvas>
       <div class="processing" id="processing" hidden><span class="spinner" aria-hidden="true"></span>Processing…</div>
-      <div class="placeholder" id="sheetPlaceholder" hidden>Generate a sheet to preview it here.</div>
+      <div class="placeholder" id="sheetPlaceholder">Load a photograph to begin.</div>
     </div>
     <button type="button" class="btn primary print-btn" id="printSheetBtn" disabled>Print sheet</button>
-    <button type="button" class="btn" id="browserPrintBtn" disabled style="width:100%;margin-top:8px">Print directly (browser dialog)</button>
+    <button type="button" class="btn print-direct-btn" id="printDirectBtn" disabled>Print directly (browser dialog)</button>
     <div class="exports">
-      <button type="button" class="btn" id="exportJpegBtn">Export JPEG</button>
-      <button type="button" class="btn" id="exportPsdBtn">Export PSD (layered)</button>
+      <button type="button" class="btn" id="exportJpegBtn" disabled>Export JPEG</button>
+      <button type="button" class="btn" id="exportPsdBtn" disabled>Export PSD (layered)</button>
     </div>
     <p class="status" id="printStatus" role="status" aria-live="polite"></p>
-    <p class="hint print-note"><strong>Print sheet</strong> opens a print-ready PDF whose page is exactly <strong>4 × 6 inch</strong>, so the print dialog should select 4 × 6 paper instead of A4. In the PDF viewer press <strong>Print</strong> and choose <strong>Actual size / 100%</strong> (not “fit to page”), <strong>borderless</strong> if available. A web page cannot force your printer’s paper choice: if the dialog still shows A4, change the paper to 4 × 6 once and your browser/printer should remember it. <strong>Print directly</strong> opens the browser print dialog for the sheet only and also asks for 4 × 6 paper, but some browsers ignore that request and keep their A4 default — the PDF is the reliable way to get 4 × 6. Inside Muse, where print dialogs are blocked, <strong>Print sheet</strong> opens or downloads that same PDF. The PSD keeps every photo on its own layer for Photoshop, ZIP-compressed with no quality loss.</p>
+    <p class="hint print-note"><strong>Print sheet</strong> opens a <strong>4 × 6 inch</strong> print file. Press <strong>Print</strong> there and choose <strong>Actual size / 100%</strong>, borderless if available. <strong>Print directly</strong> uses this browser's print dialog instead — choose <strong>4 × 6 inch</strong> paper and <strong>Actual size / 100%</strong> there. The PSD keeps every photo on its own layer for Photoshop.</p>
   </section>
 </main>
 <div id="printSheet" aria-hidden="true"><img id="printSheetImg" alt="" /></div>
@@ -1616,8 +1620,8 @@ var els = {
   processing: $("processing"),
   sheet: $("sheet"), sheetPlaceholder: $("sheetPlaceholder"),
   exportJpeg: $("exportJpegBtn"), exportPsd: $("exportPsdBtn"),
-  printSheet: $("printSheetBtn"), printImg: $("printSheetImg"),
-  printStatus: $("printStatus"), browserPrint: $("browserPrintBtn")
+  printSheet: $("printSheetBtn"), printDirect: $("printDirectBtn"), printImg: $("printSheetImg"),
+  printStatus: $("printStatus")
 };
 var WORK_MAX = 2200;          /* working copy cap: plenty for a 413px tile, kind to phone memory */
 /* The TIFF decoder (above) and the sample photos (below) are embedded
@@ -1638,7 +1642,7 @@ var state = {
   appliedTilt: 0,        /* tilt baked into the current working image */
   fileName: "", isSample: false, baseLabel: "",
   faces: [], crop: null, photoType: "single", typeMode: "auto",
-  quantity: 3, generated: false, layout: null, detectToken: 0
+  quantity: 3, generated: false, layout: null, detectToken: 0, loadToken: 0
 };
 
 function setStatus(msg, isError) {
@@ -1957,10 +1961,12 @@ function acceptCanvas(canvas, name, isSample) {
   resetTilt(); /* a new photo starts unstraightened */
   state.fileName = name;
   state.isSample = !!isSample;
-  var label = (isSample ? "Sample photo" : name) + " · " + canvas.width + " × " + canvas.height + " px";
+  var label = (isSample
+      ? "Sample " + (name.indexOf("couple") >= 0 ? "couple" : "single") + " photo loaded"
+      : name) + " · " + canvas.width + " × " + canvas.height + " px";
   state.baseLabel = label;
   setWorking(state.original,
-    "Processing… " + label + " · detecting face…",
+    label + " · detecting face…",
     function (note) { return label + " · " + note; });
 }
 function handleFile(file) {
@@ -1975,12 +1981,17 @@ function handleFile(file) {
   document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
     r.checked = r.value === "auto";
   });
+  var token = ++state.loadToken;
   setStatus("Processing… opening " + name + "…");
   setProcessing(true);
   var promise = (ext === "tif" || ext === "tiff" || file.type === "image/tiff")
     ? loadTiff(file) : loadBlobAsImage(file);
-  promise.then(function (canvas) { acceptCanvas(canvas, name, false); })
+  promise.then(function (canvas) {
+      if (token !== state.loadToken) return; /* superseded / removed */
+      acceptCanvas(canvas, name, false);
+    })
     .catch(function () {
+      if (token !== state.loadToken) return;
       setProcessing(false);
       setStatus("Could not open " + name + ". Try a JPG or PNG copy of the photo.", true);
     });
@@ -1992,6 +2003,7 @@ function loadSample(kind) {
   document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
     r.checked = r.value === kind;
   });
+  var token = ++state.loadToken;
   setStatus("Loading sample photo…");
   /* Sample photos are embedded base64 - no file request. */
   Promise.resolve()
@@ -2000,9 +2012,13 @@ function loadSample(kind) {
                                       { type: "image/jpeg" }));
     })
     .then(function (canvas) {
+      if (token !== state.loadToken) return; /* superseded / removed */
       acceptCanvas(canvas, kind === "couple" ? "sample_couple.jpg" : "sample_portrait.jpg", true);
     })
-    .catch(function () { setStatus("Sample could not load — drop your own photo to begin.", true); });
+    .catch(function () {
+      if (token !== state.loadToken) return;
+      setStatus("Sample could not load — drop your own photo to begin.", true);
+    });
 }
 
 /* ---------- type / crop / quantity ---------- */
@@ -2137,13 +2153,19 @@ function renderFullSheet(photo) {
 function updateSheetVisibility() {
   var showSheet = state.generated && !!state.source;
   els.sheet.hidden = !showSheet;
+  if (!showSheet) {
+    /* Never leave a previous photo's sheet on the canvas: a stale
+       bitmap beside "Load a photograph to begin." is exactly the
+       confusing state this guards against. */
+    els.sheet.getContext("2d").clearRect(0, 0, els.sheet.width, els.sheet.height);
+  }
   els.sheetPlaceholder.hidden = showSheet;
   els.sheetPlaceholder.textContent = state.source
     ? "Generate a sheet to preview it here." : "Load a photograph to begin.";
   els.exportJpeg.disabled = !showSheet;
   els.exportPsd.disabled = !showSheet;
   els.printSheet.disabled = !showSheet;
-  els.browserPrint.disabled = !showSheet;
+  els.printDirect.disabled = !showSheet;
 }
 function generate() {
   if (!state.source || !state.crop) return;
@@ -2604,11 +2626,10 @@ els.exportPsd.addEventListener("click", function () {
    inside Muse, where print dialogs are blocked silently), download
    it. Either way the status line next to the button says what
    happened - never a silent failure.
-
-   "Print directly (browser dialog)" renders the full 1200x1800 sheet
-   into the print-only container (exact 4in x 6in via the named
-   @page above, sheet only) and opens window.print(). If that
-   produces no print event at all, it falls back to the same PDF. */
+   "Print directly" (below) is kept alongside it at the user's
+   request: it uses the browser dialog with the @media print CSS
+   (sheet only, @page 4 x 6), though Chrome/printer defaults may
+   still keep A4 there - the status line says to pick 4 x 6. */
 var printObjectUrl = null;
 var printSheetReady = false;
 var printStarted = false;
@@ -2728,7 +2749,6 @@ var PRINT_PDF_REASON = "This PDF page is exactly 4 × 6 inch, so the " +
 els.printSheet.addEventListener("click", function () {
   if (!state.generated || !state.source) return;
   els.printSheet.disabled = true;
-  els.browserPrint.disabled = true;
   try {
     deliverPrintPdf(isEmbeddedView()
       ? "Printing is blocked inside Muse, so the print dialog cannot " +
@@ -2737,81 +2757,50 @@ els.printSheet.addEventListener("click", function () {
   } finally {
     var ready = !!(state.generated && state.source);
     els.printSheet.disabled = !ready;
-    els.browserPrint.disabled = !ready;
   }
 });
-els.browserPrint.addEventListener("click", function () {
+els.printDirect.addEventListener("click", function () {
   if (!state.generated || !state.source) return;
   if (isEmbeddedView()) {
-    /* Print dialogs are blocked in the embedded Muse view; go
-       straight to the PDF so the click always does something. */
-    els.printSheet.disabled = true;
-    els.browserPrint.disabled = true;
-    try {
-      deliverPrintPdf("Printing is blocked inside Muse, so the print " +
-        "dialog cannot open here. " + PRINT_PDF_REASON);
-    } finally {
-      var ready = !!(state.generated && state.source);
-      els.printSheet.disabled = !ready;
-      els.browserPrint.disabled = !ready;
-    }
+    /* Inside Muse the browser print dialog is blocked silently, so
+       deliver the same 4 x 6 PDF as Print sheet instead of claiming
+       a dialog opened. On the open web this button prints directly. */
+    deliverPrintPdf("Print directly cannot open a dialog inside Muse, " +
+      "so here is the print file instead. " + PRINT_PDF_REASON);
     return;
   }
-  clearPrintSheet();
-  els.printSheet.disabled = true;
-  els.browserPrint.disabled = true;
-  setPrintStatus("Preparing sheet for printing…");
-  renderFullSheet().toBlob(function (blob) {
-    var ready = !!(state.generated && state.source);
-    els.printSheet.disabled = !ready;
-    els.browserPrint.disabled = !ready;
-    if (!blob) {
-      deliverPrintPdf("The sheet could not be prepared for the print " +
-        "dialog here. " + PRINT_PDF_REASON);
-      return;
-    }
-    printObjectUrl = URL.createObjectURL(blob);
-    var opened = false;
-    function openPrintDialog() {
-      if (opened) return;
-      opened = true;
-      printSheetReady = true;
-      printStarted = false;
-      setPrintStatus("Opening browser print dialog — the sheet asks for 4 × 6 paper; if it shows A4, change the paper to 4 × 6, Actual size / 100%, borderless if available.");
-      /* Some browsers/webviews swallow window.print() silently even
-         at top level. If no print event (or dialog focus change)
-         shows up shortly after the call returns, deliver the PDF
-         instead of leaving the user with nothing. */
-      function markStarted() { printStarted = true; }
-      window.addEventListener("blur", markStarted);
-      document.addEventListener("visibilitychange", markStarted);
-      try {
-        window.print();
-      } catch (e) {
-        window.removeEventListener("blur", markStarted);
-        document.removeEventListener("visibilitychange", markStarted);
-        deliverPrintPdf("The print dialog was blocked here. " + PRINT_PDF_REASON);
-        return;
+  var dataUrl;
+  try {
+    dataUrl = renderFullSheet().toDataURL("image/jpeg", 0.96);
+  } catch (e) {
+    setPrintStatus("Could not prepare the sheet for direct printing (" +
+      e.message + "). Use Print sheet or Export JPEG instead.", true);
+    return;
+  }
+  /* Wait for the print image to load before printing, or the dialog
+     can show a blank sheet. */
+  var img = els.printImg, done = false;
+  function go() {
+    if (done) return;
+    done = true;
+    printSheetReady = true;
+    printStarted = false;
+    setPrintStatus("Opening the browser print dialog — choose 4 × 6 inch " +
+      "paper and Actual size / 100% (not “fit to page”), borderless if " +
+      "available. If 4 × 6 is not offered there, use Print sheet instead.");
+    try { window.print(); } catch (e) { /* handled by the check below */ }
+    setTimeout(function () {
+      if (!printStarted && state.generated && state.source) {
+        deliverPrintPdf("The browser print dialog did not open, so " +
+          "here is the print file instead. " + PRINT_PDF_REASON);
       }
-      setTimeout(function () {
-        window.removeEventListener("blur", markStarted);
-        document.removeEventListener("visibilitychange", markStarted);
-        if (!printStarted) {
-          deliverPrintPdf("The print dialog did not open here. " + PRINT_PDF_REASON);
-        }
-      }, 1200);
-    }
-    els.printImg.onload = openPrintDialog;
-    els.printImg.onerror = function () {
-      clearPrintSheet();
-      deliverPrintPdf("The sheet could not be prepared for the print " +
-        "dialog here. " + PRINT_PDF_REASON);
-    };
-    els.printImg.src = printObjectUrl;
-    if (els.printImg.complete && els.printImg.naturalWidth) openPrintDialog();
-  }, "image/jpeg", 0.96);
+    }, 1500);
+  }
+  img.onload = go;
+  img.onerror = go;
+  img.src = dataUrl;
+  if (img.complete && img.naturalWidth) go();
 });
-
 /* ---------- wiring ---------- */
 els.browse.addEventListener("click", function () { els.file.click(); });
 els.file.addEventListener("change", function () {
@@ -2821,13 +2810,17 @@ els.file.addEventListener("change", function () {
 $("sampleSingleBtn").addEventListener("click", function () { loadSample("single"); });
 $("sampleCoupleBtn").addEventListener("click", function () { loadSample("couple"); });
 els.remove.addEventListener("click", function () {
+  state.loadToken++; /* a sample/file still loading must not resurrect */
   state.original = null; state.straightened = null;
   state.source = null; state.previewBitmap = null;
   setProcessing(false); resetTilt();
-  state.fileName = ""; state.baseLabel = ""; state.faces = []; state.crop = null;
+  state.fileName = ""; state.baseLabel = ""; state.isSample = false;
+  state.faces = []; state.crop = null;
   state.generated = false; state.layout = null; state.detectToken++;
+  clearPrintSheet();
+  if (els.printStatus) els.printStatus.textContent = "";
   setStatus("No photograph loaded. Drop a photo, browse, or load a sample.");
-  refreshControls();
+  refreshControls(); /* hides + clears the sheet, shows the placeholder */
 });
 document.querySelectorAll('input[name="ptype"]').forEach(function (radio) {
   radio.addEventListener("change", function () {
