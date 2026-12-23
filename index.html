@@ -3009,16 +3009,19 @@ function download(blob, filename) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
 }
 function exportStem() {
-  /* PassportSheet_<totalCopies>copies_<DDMonYYYY>, e.g.
-     PassportSheet_9copies_23Dec2026 - same stem for .jpg, .psd and
-     the print .pdf, single and multi-person alike. Date is the
-     export day in local time. */
+  /* PassportSheet_<totalCopies>copies_<DDMon>_<HHMMSS>, e.g.
+     PassportSheet_9copies_23Dec_084920 - same stem for .jpg, .psd
+     and the print .pdf, single and multi-person alike. Local date
+     (no year) plus 24-hour time to the second, so several exports
+     on the same day each get their own precise name instead of
+     the browser appending (1), (2), ... */
   var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var now = new Date();
-  var day = ("0" + now.getDate()).slice(-2);
+  function pad(n) { return ("0" + n).slice(-2); }
   return "PassportSheet_" + totalCopies() + "copies_" +
-    day + months[now.getMonth()] + now.getFullYear();
+    pad(now.getDate()) + months[now.getMonth()] + "_" +
+    pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
 }
 els.exportJpeg.addEventListener("click", function () {
   if (!state.generated) return;
