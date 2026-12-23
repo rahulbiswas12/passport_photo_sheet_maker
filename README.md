@@ -32,10 +32,10 @@ That's it. The whole thing runs on your phone or computer — nothing is uploade
 - 🔢 **3 / 6 / 9 / 10 copies** per sheet, with a 5 mm gap between photos so each one is easy to cut out cleanly
 - 👨‍👩‍👧 **Multiple people on one sheet** — upload 2–3 separate photos together, each person starts with 3 copies and you can change each count with − / + (up to 10 photos total)
 - 🎯 **Automatic face framing** with full manual control — drag, zoom, sliders, and a straighten/tilt adjustment (−15° to +15°) that keeps your crop position
-- 🎛️ **More options** (hidden until you open it) — spacing between photos (2–10 mm, default 5 mm), a 4 px black border around each photo (on by default, one tap to remove), and per-person brightness, contrast, saturation, highlights and shadows
+- 🎛️ **Clean, simple controls** — a 4 px black border around each photo (on by default, one tick to remove) and per-person brightness, contrast, saturation, highlights and shadows sliders right on the page
 - 🖨️ **One-click printing** at exact 4 × 6 inch size, plus light cut guides if you want them
 - 🖼️ **High-quality JPEG** export at 300 DPI, ready for any photo printer or print shop
-- 🗂️ **Layered PSD** export for Photoshop — every photo on its own layer, ZIP-compressed so the file stays small with zero quality loss
+- 🗂️ **Layered PSD** export for Photoshop — every photo on its own layer, in the classic format that even very old Photoshop versions can open
 - 📱 **Works on phones and desktop** — big tap targets, no sideways scrolling
 - 🔒 **100% private** — processing happens entirely in your browser; your photo is never uploaded anywhere
 

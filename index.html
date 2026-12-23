@@ -38,7 +38,7 @@
   /* Desktop: the whole preview panel (sheet + print/export buttons) must
      fit inside the viewport, otherwise a sticky panel taller than the
      screen gets pushed up at the page bottom and slides back down when
-     "More options" expands the left column. Capping the sheet canvas by
+     the left column grows. Capping the sheet canvas by
      viewport height (canvas is 2:3, so width = height x 2/3; ~306px is
      the panel heading, padding and buttons around it) keeps the panel
      in one fixed position while the controls scroll. */
@@ -135,21 +135,12 @@
   .qty button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
   .check{display:flex;align-items:center;gap:10px;padding:10px 2px;min-height:44px;cursor:pointer}
   .check input{width:19px;height:19px;margin:0;accent-color:var(--accent);flex:none}
-  /* spacing slider, tucked away until asked for */
-  .more-options{margin-top:4px}
-  .more-options summary{
-    display:flex;align-items:center;min-height:44px;padding:10px 2px;
-    cursor:pointer;font-weight:600;color:var(--ink);
-  }
-  .more-options summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
   .spacing-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .spacing-head label{font-size:13.5px;color:var(--muted)}
   .spacing-head output{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .more-options input[type="range"]{height:44px}
+  .adjust-block input[type="range"]{height:44px}
   .more-block{margin-top:14px}
-  .more-options .check{padding:6px 2px}
-  .border-thickness{margin:2px 0 4px}
-  .border-thickness label:has(input:disabled){opacity:.55;cursor:not-allowed}
+  .border-check{padding:2px 2px 10px}
   .adjust-reset{width:100%;margin-top:6px}
   /* sheet */
   .sheet-box{
@@ -255,6 +246,11 @@
   <section class="panel" aria-label="Photo and controls">
     <p class="spec"><strong>4 × 6 inch</strong> · 300 DPI</p>
 
+    <label class="check border-check" for="photoBorder">
+      <input type="checkbox" id="photoBorder" checked />
+      <span>Border around each photo (4 px black)</span>
+    </label>
+
     <div class="drop" id="drop">
       <canvas id="preview" aria-label="Original photograph with crop outline. Drag to move the crop, scroll or pinch to zoom."></canvas>
       <div class="empty" id="dropEmpty">
@@ -279,21 +275,6 @@
       <label><input type="radio" name="ptype" value="couple" /> Couple</label>
     </div>
 
-
-    <h2>Straighten tilt</h2>
-    <div class="slider-row tilt-row">
-      <label for="tilt">Tilt ↻</label>
-      <input type="range" id="tilt" min="-15" max="15" step="0.5" value="0"
-             aria-label="Straighten tilt in degrees. Positive rotates clockwise, negative counter-clockwise." />
-      <output id="tiltOut" for="tilt">0.0°</output>
-      <button type="button" class="btn tilt-reset" id="tiltResetBtn">Reset</button>
-    </div>
-    <div class="tilt-sub">
-      <span class="tilt-steps">
-        <button type="button" class="btn" id="tiltMinusBtn" aria-label="Tilt half a degree counter-clockwise">−0.5°</button>
-        <button type="button" class="btn" id="tiltPlusBtn" aria-label="Tilt half a degree clockwise">+0.5°</button>
-      </span>
-    </div>
 
     <h2>Manual crop</h2>
     <div class="slider-row">
@@ -321,60 +302,54 @@
       <button type="button" data-qty="10" aria-pressed="false">10</button>
     </div>
 
-    <details class="more-options" id="moreOptions">
-      <summary>More options</summary>
+    <div class="more-block adjust-block">
       <div class="spacing-head">
-        <label for="spacing">Spacing between photos</label>
-        <output id="spacingOut" for="spacing">5 mm</output>
+        <label for="brightness">Brightness <span class="hint">(selected person)</span></label>
+        <output id="brightnessOut" for="brightness">+10</output>
       </div>
-      <input type="range" id="spacing" min="2" max="10" step="0.5" value="5"
-             aria-label="Spacing between photos in millimetres, side-by-side and row-to-row. More spacing leaves more room to cut each photo out." />
+      <input type="range" id="brightness" min="-50" max="50" step="1" value="10"
+             aria-label="Brightness for the selected person, from minus 50 to plus 50. Zero is the original photo." />
+      <div class="spacing-head">
+        <label for="contrast">Contrast <span class="hint">(selected person)</span></label>
+        <output id="contrastOut" for="contrast">0</output>
+      </div>
+      <input type="range" id="contrast" min="-50" max="50" step="1" value="0"
+             aria-label="Contrast for the selected person, from minus 50 to plus 50. Zero is the original photo." />
+      <div class="spacing-head">
+        <label for="saturation">Saturation <span class="hint">(selected person)</span></label>
+        <output id="saturationOut" for="saturation">+5</output>
+      </div>
+      <input type="range" id="saturation" min="-50" max="50" step="1" value="5"
+             aria-label="Saturation for the selected person, from minus 50 to plus 50. Zero is the original photo." />
+      <div class="spacing-head">
+        <label for="highlights">Highlights <span class="hint">(selected person)</span></label>
+        <output id="highlightsOut" for="highlights">0</output>
+      </div>
+      <input type="range" id="highlights" min="-50" max="50" step="1" value="0"
+             aria-label="Highlights for the selected person, from minus 50 to plus 50. Zero is the original photo." />
+      <div class="spacing-head">
+        <label for="shadows">Shadows <span class="hint">(selected person)</span></label>
+        <output id="shadowsOut" for="shadows">+5</output>
+      </div>
+      <input type="range" id="shadows" min="-50" max="50" step="1" value="5"
+             aria-label="Shadows for the selected person, from minus 50 to plus 50. Zero is the original photo." />
+      <button type="button" class="btn adjust-reset" id="adjustResetBtn">Reset brightness, contrast, saturation, highlights &amp; shadows</button>
+    </div>
 
-      <div class="more-block">
-        <label class="check" for="photoBorder">
-          <input type="checkbox" id="photoBorder" checked />
-          <span>Border around each photo (4 px black)</span>
-        </label>
-        <div class="types border-thickness" role="radiogroup" aria-label="Border thickness">
-          <label><input type="radio" name="borderThickness" value="thin" checked /> Thin (4 px)</label>
-          <label><input type="radio" name="borderThickness" value="medium" /> Medium</label>
-        </div>
-      </div>
-
-      <div class="more-block">
-        <div class="spacing-head">
-          <label for="brightness">Brightness <span class="hint">(selected person)</span></label>
-          <output id="brightnessOut" for="brightness">0</output>
-        </div>
-        <input type="range" id="brightness" min="-50" max="50" step="1" value="0"
-               aria-label="Brightness for the selected person, from minus 50 to plus 50. Zero is the original photo." />
-        <div class="spacing-head">
-          <label for="contrast">Contrast <span class="hint">(selected person)</span></label>
-          <output id="contrastOut" for="contrast">0</output>
-        </div>
-        <input type="range" id="contrast" min="-50" max="50" step="1" value="0"
-               aria-label="Contrast for the selected person, from minus 50 to plus 50. Zero is the original photo." />
-        <div class="spacing-head">
-          <label for="saturation">Saturation <span class="hint">(selected person)</span></label>
-          <output id="saturationOut" for="saturation">0</output>
-        </div>
-        <input type="range" id="saturation" min="-50" max="50" step="1" value="0"
-               aria-label="Saturation for the selected person, from minus 50 to plus 50. Zero is the original photo." />
-        <div class="spacing-head">
-          <label for="highlights">Highlights <span class="hint">(selected person)</span></label>
-          <output id="highlightsOut" for="highlights">0</output>
-        </div>
-        <input type="range" id="highlights" min="-50" max="50" step="1" value="0"
-               aria-label="Highlights for the selected person, from minus 50 to plus 50. Zero is the original photo." />
-        <div class="spacing-head">
-          <label for="shadows">Shadows <span class="hint">(selected person)</span></label>
-          <output id="shadowsOut" for="shadows">0</output>
-        </div>
-        <input type="range" id="shadows" min="-50" max="50" step="1" value="0"
-               aria-label="Shadows for the selected person, from minus 50 to plus 50. Zero is the original photo." />
-        <button type="button" class="btn adjust-reset" id="adjustResetBtn">Reset brightness, contrast, saturation, highlights &amp; shadows</button>
-      </div>
-    </details>
+    <h2>Straighten tilt</h2>
+    <div class="slider-row tilt-row">
+      <label for="tilt">Tilt ↻</label>
+      <input type="range" id="tilt" min="-15" max="15" step="0.5" value="0"
+             aria-label="Straighten tilt in degrees. Positive rotates clockwise, negative counter-clockwise." />
+      <output id="tiltOut" for="tilt">0.0°</output>
+      <button type="button" class="btn tilt-reset" id="tiltResetBtn">Reset</button>
+    </div>
+    <div class="tilt-sub">
+      <span class="tilt-steps">
+        <button type="button" class="btn" id="tiltMinusBtn" aria-label="Tilt half a degree counter-clockwise">−0.5°</button>
+        <button type="button" class="btn" id="tiltPlusBtn" aria-label="Tilt half a degree clockwise">+0.5°</button>
+      </span>
+    </div>
 
     <label class="check" for="guides">
       <input type="checkbox" id="guides" />
@@ -1577,18 +1552,11 @@ X.B(E,Y);return E}return J}())
    Passport Photo Sheet Maker — web version.
    Ported 1:1 from the Python desktop app: constants, layout engine,
    automatic crop maths and the dependency-free PSD writer
-   (ZIP-compressed, with RLE fallback).
+   (classic RLE/PackBits, for very old Photoshop compatibility).
    Everything runs locally; photos never leave the device.
    ================================================================ */
 var DPI = 300, CANVAS_W = 1200, CANVAS_H = 1800;
-var DEFAULT_SPACING_MM = 5;
-var PREFERRED_GAP = 59, MIN_GAP = 10, MIN_MARGIN = 16; /* default 5 mm (59px, 98px margins) at 300 DPI between every photo, side-by-side and row-to-row, as before. The hidden-by-default More options slider can choose 2-10 mm; only a sheet too full for the chosen spacing (e.g. couple x10 rows) shrinks the actual gap to the most that fits; photo size never changes. */
-function spacingMmToPx(mm) { return Math.round(mm * DPI / 25.4); }
-function formatMm(mm) {
-  var rounded = Math.round(mm * 10) / 10;
-  return (rounded % 1 === 0 ? String(Math.round(rounded)) : rounded.toFixed(1)) + " mm";
-}
-function gapPxToMm(px) { return px * 25.4 / DPI; }
+var PREFERRED_GAP = 59, MIN_GAP = 10, MIN_MARGIN = 16; /* fixed 5 mm (59px, 98px margins) at 300 DPI between every photo, side-by-side and row-to-row; only a sheet too full for it (e.g. couple x10 rows) shrinks the actual gap to the most that fits; photo size never changes. */
 var TYPES = {
   single: { label: "Single person", wMm: 25, hMm: 35, wPx: 295, hPx: 413 },
   couple: { label: "Couple",        wMm: 35, hMm: 25, wPx: 413, hPx: 295 }
@@ -1614,11 +1582,8 @@ function fitGap(content, gaps, canvas, preferredGap) {
   var gap = Math.floor(available / gaps);
   return Math.max(MIN_GAP, Math.min(preferredGap, gap));
 }
-function computeLayoutForItems(items, spacingMm) {
-  var chosenMm = (spacingMm == null || isNaN(spacingMm))
-    ? DEFAULT_SPACING_MM
-    : Math.min(10, Math.max(2, spacingMm));
-  var preferredGap = spacingMmToPx(chosenMm);
+function computeLayoutForItems(items) {
+  var preferredGap = PREFERRED_GAP;
   /* items: one entry per printed copy, in sheet order (grouped by
      person). Every footprint is 25 x 35 mm except a single-person
      photo in positions 7-10 of a full 10 sheet, which is rotated
@@ -1667,7 +1632,7 @@ function computeLayoutForItems(items, spacingMm) {
     startY = CANVAS_H - bottomReserve - totalH;
   }
   if (startY < 32 && rows.length > 1) {
-    /* Too tall for the full margin and the chosen gap (four 413px rows).
+    /* Too tall for the full margin and the fixed gap (four 413px rows).
        Use the largest row gap that fits with even top/bottom margins;
        photo size is never reduced. */
     var sumH = rowHeights.reduce(function (a, b) { return a + b; }, 0);
@@ -1696,7 +1661,7 @@ function computeLayoutForItems(items, spacingMm) {
   });
   return { type: items[0].type, quantity: total, total: total,
            placements: placements, gapX: gapX, gapY: gapY,
-           spacingMm: chosenMm, preferredGap: preferredGap,
+           preferredGap: preferredGap,
            /* A gap only counts as reduced where photos actually sit
               next to each other in that direction. */
            gapXReduced: maxCols > 1 && gapX < preferredGap,
@@ -1704,10 +1669,10 @@ function computeLayoutForItems(items, spacingMm) {
            marginX: marginX, marginY: startY,
            rows: rows.map(function (r) { return r.length; }) };
 }
-function computeLayout(type, quantity, spacingMm) {
+function computeLayout(type, quantity) {
   var items = [];
   for (var i = 0; i < quantity; i++) items.push({ type: type, photoIndex: 0, personNumber: 1 });
-  return computeLayoutForItems(items, spacingMm);
+  return computeLayoutForItems(items);
 }
 /* ---------- crop state (port of cropping.py) ---------- */
 function cropRect(crop, imgW, imgH, type) {
@@ -1768,7 +1733,6 @@ var els = {
   zoom: $("zoom"), moveX: $("moveX"), moveY: $("moveY"),
   zoomOut: $("zoomOut"), moveXOut: $("moveXOut"), moveYOut: $("moveYOut"),
   resetCrop: $("resetCropBtn"), qtyGroup: $("qtyGroup"),
-  spacing: $("spacing"), spacingOut: $("spacingOut"),
   photoBorder: $("photoBorder"),
   brightness: $("brightness"), brightnessOut: $("brightnessOut"),
   contrast: $("contrast"), contrastOut: $("contrastOut"),
@@ -1799,10 +1763,8 @@ var state = {
   fileName: "",
   faces: [], crop: null, photoType: "single", typeMode: "auto",
   quantity: 3, generated: false, layout: null, detectToken: 0, loadToken: 0,
-  spacingMm: DEFAULT_SPACING_MM, /* chosen gap; page state only, applies hidden or shown */
-  borderEnabled: true,         /* on by default: 4 px black border (Thin) */
-  borderThickness: "thin",     /* "thin" | "medium", drawn inside the photo edge */
-  brightness: 0, contrast: 0, saturation: 0, highlights: 0, shadows: 0,  /* selected person's -50..+50; 0 = original */
+  borderEnabled: true,         /* on by default: 4 px black border, drawn inside the photo edge */
+  brightness: 10, contrast: 0, saturation: 5, highlights: 0, shadows: 5,  /* selected person's -50..+50; new person defaults +10/+5/+5, 0 = original */
   photos: [],          /* one entry per person, in upload order */
   pendingQuantity: 3, pendingQuantityTouched: false,
   activeIndex: -1,     /* person being edited; state fields above mirror it */
@@ -1856,11 +1818,11 @@ function loadEntryToState(e) {
   state.crop = e ? e.crop : null;
   state.photoType = e ? e.photoType : "single";
   state.typeMode = e ? e.typeMode : "auto";
-  state.brightness = e && e.brightness ? e.brightness : 0;
-  state.contrast = e && e.contrast ? e.contrast : 0;
-  state.saturation = e && e.saturation ? e.saturation : 0;
-  state.highlights = e && e.highlights ? e.highlights : 0;
-  state.shadows = e && e.shadows ? e.shadows : 0;
+  state.brightness = e && typeof e.brightness === "number" ? e.brightness : 10;
+  state.contrast = e && typeof e.contrast === "number" ? e.contrast : 0;
+  state.saturation = e && typeof e.saturation === "number" ? e.saturation : 5;
+  state.highlights = e && typeof e.highlights === "number" ? e.highlights : 0;
+  state.shadows = e && typeof e.shadows === "number" ? e.shadows : 5;
   state.quantity = totalCopies();
 }
 function formatAdjust(v) { return v > 0 ? "+" + v : String(v); }
@@ -1906,6 +1868,7 @@ function removePhoto(index) {
   if (!state.photos.length) {
     state.activeIndex = -1;
     loadEntryToState(null);
+    syncAdjustControls();
     setProcessing(false); resetTilt();
     state.generated = false; state.layout = null; state.detectToken++;
     clearPrintSheet();
@@ -1955,7 +1918,7 @@ function createEntry(canvas, name, copies) {
     sourceVersion: 1, tilt: 0, appliedTilt: 0,
     fileName: name,
     faces: [], crop: null, photoType: "single", typeMode: "auto",
-    brightness: 0, contrast: 0, saturation: 0, highlights: 0, shadows: 0,
+    brightness: 10, contrast: 0, saturation: 5, highlights: 0, shadows: 5,
     copies: copies, detectToken: 0, cachePrev: null, cacheFull: null,
     thumbUrl: makeThumb(original)
   };
@@ -2531,8 +2494,8 @@ function setCropFromDrag(offsetX, offsetY, zoom) {
 /* ---------- photo + sheet rendering ---------- */
 var rotatedCache = (typeof WeakMap !== "undefined") ? new WeakMap() : null;
 function currentLayout() {
-  if (state.photos.length) return computeLayoutForItems(sheetItems(), state.spacingMm);
-  return computeLayout(state.photoType, state.quantity || DEFAULT_COPIES, state.spacingMm);
+  if (state.photos.length) return computeLayoutForItems(sheetItems());
+  return computeLayout(state.photoType, state.quantity || DEFAULT_COPIES);
 }
 /* Brightness/contrast/saturation/highlights/shadows for one
    person's tile, done pixel by pixel so every browser (including
@@ -2590,9 +2553,9 @@ function adjustTile(ctx, w, h, brightness, contrast, saturation, highlights, sha
    rotated copies carry it with them, and the photo's exact size and
    the layout never change. Drawn after the adjustments so the
    line stays pure black. */
-var BORDER_WIDTHS = { thin: 4, medium: 8 }; /* px at 300 DPI; Thin = the default 4 px */
+var BORDER_WIDTH = 4; /* px at 300 DPI */
 function drawPhotoBorder(ctx, w, h) {
-  var lw = BORDER_WIDTHS[state.borderThickness] || BORDER_WIDTHS.thin;
+  var lw = BORDER_WIDTH;
   ctx.strokeStyle = "rgb(0,0,0)";
   ctx.lineWidth = lw;
   ctx.strokeRect(lw / 2, lw / 2, w - lw, h - lw);
@@ -2610,7 +2573,7 @@ function renderPhotoFor(entry, full) {
       highlights = entry.highlights || 0, shadows = entry.shadows || 0;
   var key = [entry.sourceVersion, entry.photoType, rect.left, rect.top,
              rect.right, rect.bottom, brightness, contrast, saturation, highlights, shadows,
-             state.borderEnabled ? state.borderThickness : "noborder"].join("|");
+             state.borderEnabled ? "border" : "noborder"].join("|");
   var slot = full ? "cacheFull" : "cachePrev";
   if (entry[slot] && entry[slot].key === key) return entry[slot].canvas;
   var src = full ? entry.source : (entry.previewBitmap || entry.source);
@@ -2767,10 +2730,6 @@ function refreshControls() {
    els.highlights, els.shadows,
    els.adjustReset].forEach(function (sl) { sl.disabled = !has; });
   els.photoBorder.checked = state.borderEnabled;
-  document.querySelectorAll('input[name="borderThickness"]').forEach(function (r) {
-    r.checked = r.value === state.borderThickness;
-    r.disabled = !state.borderEnabled;
-  });
   document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
     r.disabled = !has;
   });
@@ -2785,7 +2744,6 @@ function refreshControls() {
         ? "true" : "false");
   });
   updateSheetVisibility();
-  els.spacingOut.textContent = formatMm(state.spacingMm);
   syncAdjustControls();
   renderPersonList();
   schedulePreview();
@@ -2794,9 +2752,16 @@ function refreshControls() {
 /* ================================================================
    PSD writer — JavaScript port of psd_writer.py (verified against
    psd-tools): header, 300 DPI resolution resource, layered channel
-   data, flattened composite. Channels and composite are ZIP
-   compressed (lossless) when the browser supports it, falling back
-   to the original RLE (PackBits) encoding otherwise.
+   data, flattened composite. Every layer channel and the composite
+   use classic RLE (PackBits) compression, type 1 — the encoding
+   every Photoshop version understands. ZIP compression (types 2/3)
+   makes a much smaller file, but very old Photoshop (the Windows 7
+   era install this is used with) cannot open it, so it is not used
+   here even though the RLE file is larger. The rest of the file is
+   already as plain as PSD gets: version 1 header, 8-bit RGB, the
+   300 DPI resolution resource (1005) as the only image resource,
+   and no additional layer info blocks (no Unicode names, layer IDs,
+   ICC profile or XMP) for an old version to trip over.
    Layers are bottom-first: Background, Photo 1..N, Cut Guides.
    ================================================================ */
 function packBitsRow(row, offset, length) {
@@ -2981,118 +2946,34 @@ function compositeRleBytes(photo, sheetCanvas) {
   rowsPerPlane.forEach(function (rows) { rows.forEach(function (r) { b.add(r); }); });
   return b.build();
 }
-/* Synchronous RLE writer: the original format, kept as the fallback
-   for browsers without CompressionStream. */
+/* The RLE writer: every channel is PackBits (compression type 1).
+   Identical channels (copies of the same person, the solid
+   Background) are encoded once and the bytes reused; each layer
+   still carries its own copy in the file. */
 function buildPsdBytes(photo, layout, guides, sheetCanvas) {
   var layers = buildPsdLayers(photo, layout, guides);
+  var cache = {};
   var prepared = layers.map(function (layer) {
     return { layer: layer, encoded: layer.channels.map(function (ch) {
-      return { id: ch.id, data: encodeChannel(ch.plane, layer.width, layer.height) };
+      var data;
+      if (ch.cacheKey && cache[ch.cacheKey]) {
+        data = cache[ch.cacheKey];
+      } else {
+        data = encodeChannel(ch.plane, layer.width, layer.height);
+        if (ch.cacheKey) cache[ch.cacheKey] = data;
+      }
+      return { id: ch.id, data: data };
     })};
   });
   return assemblePsdBytes(prepared, compositeRleBytes(photo, sheetCanvas));
 }
 
-/* ---------- ZIP-compressed PSD (lossless, much smaller) ----------
-   PSD compression 2 = ZIP (zlib) without prediction, 3 = ZIP with
-   prediction: each row byte stored as its difference from the byte
-   before it in the row, first byte unchanged. PackBits RLE barely
-   shrinks photographs, so ZIP typically cuts the file to a fraction
-   of the RLE size with identical pixels, layers and resolution.
-   Both variants are tried per channel and the smaller kept, since
-   prediction helps some photos and hurts others. */
-function predictPlane(plane, width, height) {
-  var out = new Uint8Array(plane.length);
-  for (var y = 0; y < height; y++) {
-    var row = y * width;
-    out[row] = plane[row];
-    for (var x = 1; x < width; x++) {
-      out[row + x] = (plane[row + x] - plane[row + x - 1]) & 0xff;
-    }
-  }
-  return out;
-}
-function concatBytes(parts) {
-  var total = 0;
-  parts.forEach(function (p) { total += p.length; });
-  var out = new Uint8Array(total), pos = 0;
-  parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
-  return out;
-}
-function deflateBytes(bytes) {
-  /* CompressionStream "deflate" is the zlib format PSD ZIP expects. */
-  return new Promise(function (resolve, reject) {
-    if (typeof CompressionStream === "undefined") {
-      reject(new Error("CompressionStream unavailable"));
-      return;
-    }
-    var cs;
-    try { cs = new CompressionStream("deflate"); }
-    catch (e) { reject(e); return; }
-    var writer = cs.writable.getWriter(), reader = cs.readable.getReader();
-    var chunks = [], total = 0;
-    writer.write(bytes).then(function () { return writer.close(); }).catch(reject);
-    (function pump() {
-      reader.read().then(function (res) {
-        if (res.done) {
-          var out = new Uint8Array(total), pos = 0;
-          chunks.forEach(function (c) { out.set(c, pos); pos += c.length; });
-          resolve(out);
-          return;
-        }
-        chunks.push(res.value); total += res.value.length;
-        pump();
-      }).catch(reject);
-    })();
-  });
-}
-async function encodePlanesZip(planes, width, height) {
-  /* One zlib stream for all planes (the composite stores R, G and B
-     planes back to back in a single stream; a layer channel is one
-     plane). Prediction runs per row within each plane. */
-  var raw = concatBytes(planes);
-  var predicted = concatBytes(planes.map(function (plane) {
-    return predictPlane(plane, width, height);
-  }));
-  var zipRaw = await deflateBytes(raw);
-  var zipPredicted = await deflateBytes(predicted);
-  var usePrediction = zipPredicted.length < zipRaw.length;
-  var b = new ByteBuilder();
-  b.u16(usePrediction ? 3 : 2);
-  b.add(usePrediction ? zipPredicted : zipRaw);
-  return b.build();
-}
+/* Kept under its old name for the export button and verification
+   hooks: it now simply returns the classic RLE file above. ZIP
+   compression (types 2/3) was removed because very old Photoshop
+   cannot open it; RLE (type 1) opens everywhere, at a larger size. */
 async function buildPsdBytesAsync(photo, layout, guides, sheetCanvas) {
-  if (typeof CompressionStream === "undefined") {
-    return buildPsdBytes(photo, layout, guides, sheetCanvas);
-  }
-  try {
-    var layers = buildPsdLayers(photo, layout, guides);
-    var cache = {};
-    var prepared = [];
-    for (var i = 0; i < layers.length; i++) {
-      var layer = layers[i], encoded = [];
-      for (var j = 0; j < layer.channels.length; j++) {
-        var ch = layer.channels[j], data;
-        if (ch.cacheKey && cache[ch.cacheKey]) {
-          data = cache[ch.cacheKey];
-        } else {
-          data = await encodePlanesZip([ch.plane], layer.width, layer.height);
-          if (ch.cacheKey) cache[ch.cacheKey] = data;
-        }
-        encoded.push({ id: ch.id, data: data });
-      }
-      prepared.push({ layer: layer, encoded: encoded });
-    }
-    var compositeChannels = canvasPlanes(sheetCanvas || renderFullSheet(photo), false);
-    var composite = await encodePlanesZip(
-      compositeChannels.map(function (ch) { return ch.plane; }), CANVAS_W, CANVAS_H);
-    return assemblePsdBytes(prepared, composite);
-  } catch (e) {
-    /* Any ZIP failure falls back to the proven RLE writer rather
-       than failing the export. */
-    return buildPsdBytes(photo, layout, guides, sheetCanvas);
-  }
+  return buildPsdBytes(photo, layout, guides, sheetCanvas);
 }
 /* ---------- JPEG export with 300 DPI JFIF density ---------- */
 function patchJpegDpi(bytes, dpi) {
@@ -3400,19 +3281,6 @@ els.qtyGroup.addEventListener("click", function (e) {
   generate();
   setStatus("");
 });
-els.spacing.addEventListener("input", function () {
-  state.spacingMm = parseFloat(els.spacing.value) || DEFAULT_SPACING_MM;
-  els.spacingOut.textContent = formatMm(state.spacingMm);
-  /* Live preview: regenerate straight away so the sheet, and every
-     export/print taken from it, use the spacing just chosen. */
-  if (state.photos.length) generate();
-  refreshControls();
-  if (state.layout && (state.layout.gapXReduced || state.layout.gapYReduced)) {
-    setStatus("Spacing reduced to fit.", true);
-  } else {
-    setStatus("");
-  }
-});
 els.guides.addEventListener("change", function () {
   if (state.photos.length) generate();
 });
@@ -3420,13 +3288,6 @@ els.photoBorder.addEventListener("change", function () {
   state.borderEnabled = els.photoBorder.checked;
   refreshControls();
   if (state.photos.length) generate();
-});
-document.querySelectorAll('input[name="borderThickness"]').forEach(function (radio) {
-  radio.addEventListener("change", function () {
-    if (!radio.checked) return;
-    state.borderThickness = radio.value;
-    if (state.photos.length) generate();
-  });
 });
 function onAdjustInput() {
   state.brightness = clamp(parseInt(els.brightness.value, 10) || 0, -50, 50);
@@ -3444,8 +3305,8 @@ els.saturation.addEventListener("input", onAdjustInput);
 els.highlights.addEventListener("input", onAdjustInput);
 els.shadows.addEventListener("input", onAdjustInput);
 els.adjustReset.addEventListener("click", function () {
-  state.brightness = 0; state.contrast = 0; state.saturation = 0;
-  state.highlights = 0; state.shadows = 0;
+  state.brightness = 10; state.contrast = 0; state.saturation = 5;
+  state.highlights = 0; state.shadows = 5;
   syncAdjustControls();
   saveActive();
   if (state.photos.length) generate();
