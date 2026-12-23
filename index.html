@@ -7,167 +7,320 @@
 <link rel="icon" href="data:," />
 <title>Passport Photo Sheet Maker</title>
 <style>
+  /* Apple-style glass: colourful gradient backdrop, frosted translucent
+     panels, thin light borders, soft shadows, large rounded corners.
+     Visual style only — layout, controls and behaviour are unchanged.
+     Performance: no backdrop-filter anywhere. Blurring the gradient
+     behind two huge panels (one sticky) forced a full repaint on every
+     scroll frame and every selection change, which lagged badly. The
+     frosted look is faked instead with more opaque translucent panels
+     plus a painted sheen gradient, and the page gradient sits on its
+     own fixed layer (body::before) so scrolling never repaints it. */
   :root{
-    --bg:#f4f6f9; --panel:#ffffff; --ink:#17202b; --muted:#64748b;
-    --line:#dde3ea; --line-strong:#cbd5e1; --accent:#2563eb; --accent-ink:#ffffff;
-    --preview-bg:#e8edf3; --disabled-bg:#e2e8f0; --disabled-ink:#94a3b8;
-    --ok:#16a34a; --danger:#b91c1c; --shadow:0 1px 3px rgba(15,23,42,.06);
+    color-scheme:light dark;
+    --bg:#edf1f8;
+    --bg-grad:
+      radial-gradient(62rem 42rem at 6% -12%, rgba(96,165,250,.55), rgba(96,165,250,0) 62%),
+      radial-gradient(52rem 38rem at 98% -4%, rgba(244,114,182,.42), rgba(244,114,182,0) 62%),
+      radial-gradient(48rem 40rem at 88% 96%, rgba(52,211,153,.36), rgba(52,211,153,0) 62%),
+      radial-gradient(44rem 36rem at -4% 88%, rgba(167,139,250,.46), rgba(167,139,250,0) 62%),
+      linear-gradient(160deg,#f6f8fd 0%,#e9eff9 55%,#f4eef9 100%);
+    --panel:rgba(255,255,255,.80);
+    --sheen:rgba(255,255,255,.50);
+    --control:rgba(255,255,255,.70);
+    --control-hover:rgba(255,255,255,.92);
+    --inset:rgba(255,255,255,.52);
+    --ink:#1d1d1f; --muted:#4e5462;
+    --line:rgba(255,255,255,.68); --line-strong:rgba(60,60,67,.20);
+    --accent:#0071e3; --accent-ink:#ffffff;
+    --track:rgba(118,118,128,.16);
+    --seg-selected:rgba(255,255,255,.94); --seg-ink:#1d1d1f;
+    --preview-bg:rgba(255,255,255,.34);
+    --disabled-bg:rgba(118,118,128,.14); --disabled-ink:#8a8f9c;
+    --ok:#248a3d; --danger:#d70015;
+    --shadow:0 8px 24px rgba(31,41,90,.13),0 2px 6px rgba(31,41,90,.07),inset 0 1px 0 rgba(255,255,255,.75);
+    --shadow-sm:0 2px 8px rgba(31,41,90,.09),inset 0 1px 0 rgba(255,255,255,.65);
+    --inset-shadow:inset 0 1px 4px rgba(31,41,90,.08),inset 0 1px 0 rgba(255,255,255,.5);
   }
   @media (prefers-color-scheme: dark){
     :root{
-      --bg:#0f141c; --panel:#171f2b; --ink:#e6edf6; --muted:#9fb0c3;
-      --line:#2a3648; --line-strong:#3b4c66; --accent:#3b82f6;
-      --preview-bg:#111a26; --disabled-bg:#243144; --disabled-ink:#7286a0;
-      --ok:#4ade80; --danger:#f87171; --shadow:none;
+      --bg:#0a0e18;
+      --bg-grad:
+        radial-gradient(62rem 42rem at 6% -12%, rgba(10,132,255,.38), rgba(10,132,255,0) 62%),
+        radial-gradient(52rem 38rem at 98% -4%, rgba(191,90,242,.30), rgba(191,90,242,0) 62%),
+        radial-gradient(48rem 40rem at 88% 96%, rgba(64,200,224,.24), rgba(64,200,224,0) 62%),
+        radial-gradient(44rem 36rem at -4% 88%, rgba(255,55,95,.20), rgba(255,55,95,0) 62%),
+        linear-gradient(160deg,#0b101d 0%,#101827 55%,#150f24 100%);
+      --panel:rgba(28,34,50,.86);
+      --sheen:rgba(255,255,255,.09);
+      --control:rgba(255,255,255,.12);
+      --control-hover:rgba(255,255,255,.19);
+      --inset:rgba(255,255,255,.08);
+      --ink:#f5f5f7; --muted:#c2c7d2;
+      --line:rgba(255,255,255,.18); --line-strong:rgba(255,255,255,.26);
+      --accent:#0a84ff;
+      --track:rgba(255,255,255,.13);
+      --seg-selected:rgba(255,255,255,.24); --seg-ink:#ffffff;
+      --preview-bg:rgba(255,255,255,.06);
+      --disabled-bg:rgba(255,255,255,.07); --disabled-ink:#7d8595;
+      --ok:#30d158; --danger:#ff6961;
+      --shadow:0 8px 24px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.14);
+      --shadow-sm:0 2px 8px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.12);
+      --inset-shadow:inset 0 1px 4px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.07);
     }
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
   body{
     margin:0; background:var(--bg); color:var(--ink);
-    font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans",Roboto,sans-serif;
-    font-size:15px; line-height:1.45;
-    padding:14px 14px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue","Segoe UI",system-ui,"Noto Sans",Roboto,sans-serif;
+    font-size:15px; line-height:1.45; letter-spacing:-.01em;
+    -webkit-font-smoothing:antialiased;
+    padding:18px 18px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
   }
+  /* Gradient backdrop on its own fixed layer: painted once and simply
+     composited while the page scrolls over it. (background-attachment:
+     fixed on body repainted the whole gradient every scroll frame.) */
+  body::before{
+    content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:var(--bg);background-image:var(--bg-grad);
+    /* own composited layer: painted once, never repainted on scroll */
+    transform:translateZ(0);
+  }
+  ::selection{background:rgba(0,113,227,.28)}
   button,input,select{font:inherit;color:inherit}
   button{min-height:40px;cursor:pointer}
   button:disabled{cursor:not-allowed}
-  .wrap{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:14px;align-items:start}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:16px}
-  .sheet-panel{position:sticky;top:14px;align-self:start}
+  .wrap{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:18px;align-items:start}
+  .panel{
+    /* Frosted glass without backdrop-filter: mostly-opaque translucent
+       fill (the gradient still tints it) plus a soft sheen painted on
+       top. Painted once, then just composited while scrolling. */
+    background-color:var(--panel);
+    background-image:linear-gradient(155deg,var(--sheen),rgba(255,255,255,0) 46%);
+    border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow);padding:22px;
+  }
+  /* translateZ(0): the sticky preview gets its own composited layer,
+     so its shadow/gradient paint once and scrolling just moves it */
+  .sheet-panel{position:sticky;top:18px;align-self:start;transform:translateZ(0)}
   /* Desktop: the whole preview panel (sheet + print/export buttons) must
      fit inside the viewport, otherwise a sticky panel taller than the
      screen gets pushed up at the page bottom and slides back down when
      the left column grows. Capping the sheet canvas by
-     viewport height (canvas is 2:3, so width = height x 2/3; ~250px is
+     viewport height (canvas is 2:3, so width = height x 2/3; ~262px is
      the panel heading, padding and buttons around it) keeps the panel
      in one fixed position while the controls scroll. */
   @media (min-width:861px){
     .sheet-panel{
-      max-height:calc(100dvh - 28px);overflow-y:auto;
+      max-height:calc(100dvh - 36px);overflow-y:auto;
       overscroll-behavior:contain;scrollbar-width:thin;
     }
-    .sheet-box canvas{width:min(100%,460px,max(200px,calc((100dvh - 250px)*.6667)))}
+    .sheet-box canvas{width:min(100%,460px,max(200px,calc((100dvh - 262px)*.6667)))}
   }
-  .spec{color:var(--muted);font-size:13.5px;margin:0 0 12px}
-  .spec strong{color:var(--ink)}
-  h2{font-size:14.5px;margin:18px 0 8px;color:var(--ink)}
+  .spec{
+    display:inline-block;color:var(--muted);font-size:13.5px;margin:0 0 14px;
+    background:var(--control);border:1px solid var(--line);border-radius:999px;
+    padding:5px 13px;box-shadow:var(--shadow-sm);
+  }
+  .spec strong{color:var(--ink);font-weight:650}
+  h2{font-size:15px;font-weight:650;letter-spacing:-.015em;margin:22px 0 10px;color:var(--ink)}
   h2:first-child{margin-top:0}
   .hint{color:var(--muted);font-size:13px}
   .status{color:var(--muted);font-size:13px;margin:10px 0 0;overflow-wrap:anywhere}
   .status.error{color:var(--danger)}
   .status:empty{display:none}
+  /* Subtle colour fades only. Animating box-shadow/transform on hover
+     and selection repainted the element (and its shadow) every frame. */
+  .btn,.types label,.qty button,.person-card,.check{
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+  }
+  .btn:focus-visible,.qty button:focus-visible,.person-card:focus-visible,
+  input[type="range"]:focus-visible,.check input:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
   /* people on the sheet */
   .person-list{margin-top:14px}
-  .person-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+  .person-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
   .person-list:empty{display:none}
   .person-card{
     display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:6px 10px;align-items:center;
-    border:1.5px solid var(--line-strong);border-radius:10px;padding:8px;cursor:pointer;background:var(--panel);
+    border:1px solid var(--line);border-radius:20px;padding:10px;cursor:pointer;
+    background:var(--control);box-shadow:var(--shadow-sm);
   }
-  .person-card.selected{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-  .person-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .person-thumb{width:54px;height:72px;object-fit:cover;border-radius:6px;background:var(--preview-bg);display:block}
+  .person-card:hover{background:var(--control-hover)}
+  .person-card.selected{border-color:var(--accent);box-shadow:0 0 0 1.5px var(--accent),var(--shadow-sm);background:var(--control-hover)}
+  .person-thumb{width:54px;height:72px;object-fit:cover;border-radius:10px;background:var(--preview-bg);display:block;box-shadow:0 2px 6px rgba(15,23,42,.18)}
   .person-meta{min-width:0}
-  .person-name{font-weight:700;font-size:14.5px}
+  .person-name{font-weight:650;font-size:14.5px}
   .person-remove{padding:4px 9px;min-height:36px;align-self:start}
   .copies{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
   .copies output{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
-  .step-btn{width:44px;padding:6px 0;font-size:18px;line-height:1}
-  .qty button:disabled{background:var(--disabled-bg);color:var(--disabled-ink);border-color:var(--disabled-bg);cursor:not-allowed}
+  .step-btn{width:44px;padding:6px 0;font-size:18px;line-height:1;border-radius:12px}
+  .qty button:disabled{background:transparent;color:var(--disabled-ink);border-color:transparent;box-shadow:none;cursor:not-allowed}
   .types label:has(input:disabled){opacity:.55;cursor:not-allowed}
   /* upload / crop preview */
   .drop{
-    position:relative;background:var(--preview-bg);border:1.5px dashed var(--line-strong);
-    border-radius:10px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;
+    position:relative;background:var(--inset);border:1.5px dashed var(--line-strong);
+    border-radius:22px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;
+    box-shadow:var(--inset-shadow);
+    transition:border-color .15s ease;
   }
   .drop.has-photo{border-style:solid;border-color:var(--line)}
-  .drop.dragging{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:-2px}
+  .drop.dragging{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:-2px;box-shadow:0 0 0 6px rgba(0,113,227,.16),var(--inset-shadow)}
   .drop canvas{display:block;width:100%;height:330px}
   .drop .empty{
     position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:6px;text-align:center;color:var(--muted);padding:20px;pointer-events:none;
   }
-  .drop .empty .big{font-size:16px;color:var(--ink);font-weight:600}
+  .drop .empty .big{font-size:17px;color:var(--ink);font-weight:650;letter-spacing:-.015em}
   .drop.has-photo .empty{display:none}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .row.spread{justify-content:space-between}
   .btn{
-    background:var(--panel);border:1px solid var(--line-strong);border-radius:8px;
-    padding:8px 14px;min-height:40px;
+    background:var(--control);border:1px solid var(--line);border-radius:14px;
+    padding:8px 16px;min-height:40px;box-shadow:var(--shadow-sm);font-weight:550;
   }
-  .btn:hover:not(:disabled){border-color:var(--accent)}
-  .btn:disabled{background:var(--disabled-bg);color:var(--disabled-ink);border-color:var(--disabled-bg)}
-  .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;width:100%;padding:12px}
-  .btn.primary:disabled{background:var(--disabled-bg);color:var(--disabled-ink);border-color:var(--disabled-bg)}
-  .mt{margin-top:10px}
-  /* type radios */
-  .types{display:flex;gap:4px;flex-wrap:wrap}
+  .btn:hover:not(:disabled){background:var(--control-hover)}
+  .btn:active:not(:disabled){transform:scale(.985)}
+  .btn:disabled{background:var(--disabled-bg);color:var(--disabled-ink);border-color:transparent;box-shadow:none}
+  .btn.primary{
+    background:linear-gradient(180deg,#1a8cff 0%,#0071e3 55%,#0066d6 100%);
+    color:var(--accent-ink);border-color:rgba(255,255,255,.35);border-radius:16px;
+    font-weight:700;width:100%;padding:13px;letter-spacing:-.01em;
+    box-shadow:0 6px 16px rgba(0,113,227,.34),inset 0 1px 0 rgba(255,255,255,.45);
+  }
+  .btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#2b96ff 0%,#0077ed 55%,#006edd 100%)}
+  .btn.primary:disabled{background:var(--disabled-bg);color:var(--disabled-ink);border-color:transparent;box-shadow:none}
+  .mt{margin-top:12px}
+  /* photo type: Apple segmented control */
+  .types{
+    display:flex;gap:4px;flex-wrap:wrap;padding:4px;border-radius:16px;
+    background:var(--track);border:1px solid var(--line);box-shadow:var(--inset-shadow);
+  }
   .types label{
-    display:inline-flex;align-items:center;gap:7px;padding:9px 12px;min-height:40px;
-    border:1px solid var(--line-strong);border-radius:8px;cursor:pointer;
+    position:relative;flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    padding:9px 12px;min-height:40px;text-align:center;
+    border:1px solid transparent;border-radius:12px;cursor:pointer;color:var(--muted);font-weight:550;
   }
-  .types label:has(input:checked){background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
-  .types input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
-  .types label:has(input:checked) input{accent-color:#fff}
-  /* sliders */
+  .types label:hover{color:var(--ink)}
+  .types label:has(input:checked){
+    background:var(--seg-selected);color:var(--seg-ink);border-color:var(--line);
+    font-weight:650;box-shadow:0 3px 10px rgba(15,23,42,.16),inset 0 1px 0 rgba(255,255,255,.7);
+  }
+  .types label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+  /* small visible radio dot inside each segment */
+  .types input{
+    -webkit-appearance:none;appearance:none;flex:none;cursor:pointer;
+    width:16px;height:16px;margin:0;border-radius:50%;
+    border:1.5px solid var(--line-strong);background:transparent;
+    transition:border-color .2s ease,background-color .2s ease;
+  }
+  .types input:checked{
+    border-color:var(--accent);
+    background:radial-gradient(circle,var(--accent) 0 4.5px,transparent 5.5px);
+  }
+  /* sliders: thin track, white Apple-style thumb */
   .slider-row{display:grid;grid-template-columns:64px 1fr 44px;align-items:center;gap:10px;margin:6px 0}
   .slider-row label{font-size:13.5px;color:var(--muted)}
   .slider-row output{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
-  input[type="range"]{width:100%;height:36px;margin:0;accent-color:var(--accent)}
+  input[type="range"]{
+    -webkit-appearance:none;appearance:none;background:transparent;
+    width:100%;height:36px;margin:0;cursor:pointer;border-radius:999px;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{
+    height:6px;border-radius:999px;background:var(--track);
+    box-shadow:inset 0 1px 2px rgba(15,23,42,.14);
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:24px;height:24px;margin-top:-9px;
+    border-radius:50%;background:#ffffff;border:.5px solid rgba(0,0,0,.08);
+    box-shadow:0 2px 6px rgba(0,0,0,.24),0 0 0 .5px rgba(0,0,0,.04);
+    transition:transform .12s ease;
+  }
+  input[type="range"]:hover::-webkit-slider-thumb{transform:scale(1.08)}
+  input[type="range"]:active::-webkit-slider-thumb{transform:scale(1.16)}
+  input[type="range"]::-moz-range-track{
+    height:6px;border-radius:999px;background:var(--track);
+    box-shadow:inset 0 1px 2px rgba(15,23,42,.14);
+  }
+  input[type="range"]::-moz-range-progress{height:6px;border-radius:999px;background:var(--accent)}
+  input[type="range"]::-moz-range-thumb{
+    width:23px;height:23px;border-radius:50%;background:#ffffff;border:.5px solid rgba(0,0,0,.08);
+    box-shadow:0 2px 6px rgba(0,0,0,.24),0 0 0 .5px rgba(0,0,0,.04);
+    transition:transform .12s ease;
+  }
+  input[type="range"]:hover::-moz-range-thumb{transform:scale(1.08)}
+  input[type="range"]:active::-moz-range-thumb{transform:scale(1.16)}
   /* straighten tilt */
   .tilt-row{grid-template-columns:64px 1fr 54px auto}
   .tilt-row output{font-size:14px;color:var(--ink);font-weight:600}
   .tilt-row input[type="range"]{height:44px}
-  .tilt-reset{padding:8px 10px}
+  .tilt-reset{padding:8px 12px}
   .tilt-sub{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:2px 0 4px}
   .tilt-steps{display:flex;gap:6px}
-  .tilt-steps .btn{padding:6px 10px;min-height:40px;font-variant-numeric:tabular-nums}
+  .tilt-steps .btn{padding:6px 12px;min-height:40px;font-variant-numeric:tabular-nums}
   @media (max-width:480px){
     .tilt-row{grid-template-columns:52px 1fr 50px auto;gap:8px}
   }
-  /* quantity */
-  .qty{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-  .qty button{
-    background:var(--panel);border:1px solid var(--line-strong);border-radius:8px;
-    padding:10px 0;font-size:16px;min-height:44px;
+  /* quantity: Apple segmented control */
+  .qty{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border-radius:16px;
+    background:var(--track);border:1px solid var(--line);box-shadow:var(--inset-shadow);
   }
-  .qty button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
-  .check{display:flex;align-items:center;gap:10px;padding:10px 2px;min-height:44px;cursor:pointer}
-  .check input{width:19px;height:19px;margin:0;accent-color:var(--accent);flex:none}
+  .qty button{
+    background:transparent;border:1px solid transparent;border-radius:12px;
+    padding:10px 0;font-size:16px;min-height:44px;color:var(--muted);font-weight:550;
+  }
+  .qty button:hover:not(:disabled){color:var(--ink)}
+  .qty button[aria-pressed="true"]{
+    background:var(--seg-selected);color:var(--seg-ink);border-color:var(--line);font-weight:650;
+    box-shadow:0 3px 10px rgba(15,23,42,.16),inset 0 1px 0 rgba(255,255,255,.7);
+  }
+  .check{display:flex;align-items:center;gap:10px;padding:10px 8px;min-height:44px;cursor:pointer;border-radius:14px}
+  .check:hover{background:var(--control)}
+  .check input{width:20px;height:20px;margin:0;accent-color:var(--accent);flex:none;cursor:pointer}
   .spacing-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .spacing-head label{font-size:13.5px;color:var(--muted)}
   .spacing-head output{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
   .adjust-block input[type="range"]{height:44px}
-  .more-block{margin-top:14px}
-  .border-check{padding:2px 2px 10px}
-  .adjust-reset{width:100%;margin-top:6px}
+  .more-block{margin-top:16px}
+  .border-check{padding:4px 8px 10px}
+  .adjust-reset{width:100%;margin-top:8px}
   /* sheet */
   .sheet-box{
     position:relative;
-    background:var(--preview-bg);border:1px solid var(--line);border-radius:10px;
-    padding:12px;display:flex;align-items:center;justify-content:center;min-height:320px;
+    background:var(--inset);border:1px solid var(--line);border-radius:22px;
+    padding:14px;display:flex;align-items:center;justify-content:center;min-height:320px;
+    box-shadow:var(--inset-shadow);
   }
   .sheet-box canvas{
-    display:block;width:min(100%,460px);height:auto;background:#fff;
-    box-shadow:0 2px 14px rgba(15,23,42,.18);
+    display:block;width:min(100%,460px);height:auto;background:#fff;border-radius:6px;
+    box-shadow:0 8px 20px rgba(15,23,42,.24),0 2px 6px rgba(15,23,42,.14);
   }
   .sheet-box .placeholder{color:var(--muted);text-align:center;padding:40px 16px}
   /* [hidden] must win over the canvas display:block above, otherwise a
      removed photo's sheet stays visible beside the placeholder. */
   .sheet-box canvas[hidden],.sheet-box .placeholder[hidden]{display:none}
   .processing{
-    position:absolute;top:10px;right:10px;display:flex;align-items:center;gap:8px;
-    background:var(--panel);border:1px solid var(--line-strong);border-radius:999px;
-    padding:6px 12px 6px 9px;font-size:13px;color:var(--ink);box-shadow:var(--shadow);pointer-events:none;
+    position:absolute;top:12px;right:12px;display:flex;align-items:center;gap:8px;
+    background:var(--panel);
+    border:1px solid var(--line);border-radius:999px;
+    padding:6px 13px 6px 10px;font-size:13px;color:var(--ink);box-shadow:var(--shadow-sm);pointer-events:none;
   }
   .processing[hidden]{display:none}
   .spinner{width:15px;height:15px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--accent);animation:spin .8s linear infinite;flex:none}
   @keyframes spin{to{transform:rotate(360deg)}}
-  @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+  @media (prefers-reduced-motion:reduce){
+    .spinner{animation:none}
+    .btn,.types label,.qty button,.person-card,.check,.drop,
+    input[type="range"]::-webkit-slider-thumb,input[type="range"]::-moz-range-thumb{transition:none}
+    .btn:hover:not(:disabled),.btn:active:not(:disabled),
+    input[type="range"]:hover::-webkit-slider-thumb,input[type="range"]:active::-webkit-slider-thumb,
+    input[type="range"]:hover::-moz-range-thumb,input[type="range"]:active::-moz-range-thumb{transform:none}
+  }
   .exports{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
   .exports .btn{padding:11px 8px}
-  .print-btn{margin-top:12px;min-height:48px}
+  .print-btn{margin-top:14px;min-height:50px;font-size:16px}
   /* print-only sheet: hidden on screen, the only thing that prints */
   #printSheet{display:none}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -179,14 +332,14 @@
     html,body{overflow-x:clip}
     body{
       font-size:16px;
-      padding:10px max(10px,env(safe-area-inset-right,0px))
+      padding:12px max(12px,env(safe-area-inset-right,0px))
               max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))
-              max(10px,env(safe-area-inset-left,0px));
+              max(12px,env(safe-area-inset-left,0px));
     }
     button,input,select{font-size:16px}
-    .wrap{grid-template-columns:minmax(0,1fr)}
+    .wrap{grid-template-columns:minmax(0,1fr);gap:14px}
     .sheet-panel{position:static}
-    .panel{padding:14px;min-width:0;max-width:100%}
+    .panel{padding:18px 16px;border-radius:24px;min-width:0;max-width:100%}
     .spec,.hint,.status,h2,.slider-row label,.slider-row output,.processing,.spacing-head label,.spacing-head output{font-size:16px}
     .drop .empty .big{font-size:17px}
     img,canvas,video,iframe,embed,object{max-width:100%}
@@ -195,13 +348,14 @@
     .sheet-box canvas{width:min(100%,460px);height:auto}
     /* tap targets >= 44x44px */
     button,.btn{min-height:44px;min-width:44px}
-    .types label{min-height:44px;padding:10px 12px}
+    .types label{min-height:44px;padding:10px 2px;font-size:13px;gap:4px;white-space:nowrap}
+    .types input{width:14px;height:14px}
     .check{min-height:44px}
     .qty button{min-height:44px;min-width:44px}
     .exports .btn{min-height:44px}
     .tilt-steps .btn,.tilt-reset{min-height:44px;min-width:44px}
     .person-list{grid-template-columns:repeat(auto-fill,minmax(148px,1fr))}
-    .person-card{grid-template-columns:40px minmax(0,1fr) 36px;padding:7px;gap:6px 7px}
+    .person-card{grid-template-columns:40px minmax(0,1fr) 36px;padding:8px;gap:6px 7px;border-radius:18px}
     .person-thumb{width:40px;height:54px}
     .person-name{font-size:15px;white-space:nowrap}
     .copies output{font-size:14px}
@@ -226,6 +380,7 @@
   @page sheet{size:4in 6in;margin:0}
   @media print{
     html,body{width:4in;height:6in;margin:0;padding:0;background:#fff;overflow:hidden}
+    body::before{display:none !important}
     body>*:not(#printSheet){display:none !important}
     #printSheet{
       page:sheet;
@@ -310,9 +465,9 @@
              aria-label="Brightness for the selected person, from minus 50 to plus 50. Zero is the original photo." />
       <div class="spacing-head">
         <label for="contrast">Contrast <span class="hint">(selected person)</span></label>
-        <output id="contrastOut" for="contrast">0</output>
+        <output id="contrastOut" for="contrast">+5</output>
       </div>
-      <input type="range" id="contrast" min="-50" max="50" step="1" value="0"
+      <input type="range" id="contrast" min="-50" max="50" step="1" value="5"
              aria-label="Contrast for the selected person, from minus 50 to plus 50. Zero is the original photo." />
       <div class="spacing-head">
         <label for="saturation">Saturation <span class="hint">(selected person)</span></label>
@@ -1744,6 +1899,20 @@ var els = {
   printDirect: $("printDirectBtn"), printImg: $("printSheetImg"),
   printStatus: $("printStatus")
 };
+/* Node lists queried once, not on every refresh/selection. */
+var ptypeRadios = Array.prototype.slice.call(
+  document.querySelectorAll('input[name="ptype"]'));
+var qtyButtons = Array.prototype.slice.call(
+  els.qtyGroup.querySelectorAll("button[data-qty]"));
+/* Guarded DOM writes: assigning the value an element already has still
+   invalidates style/layout in some browsers, and refresh paths run on
+   every selection/switch. Only write what actually changed. */
+function setText(el, txt) { if (el.textContent !== txt) el.textContent = txt; }
+function setVal(el, v) { if (String(el.value) !== String(v)) el.value = v; }
+function setDisabled(el, v) { if (el.disabled !== v) el.disabled = v; }
+function setAttr(el, name, v) {
+  if (el.getAttribute(name) !== v) el.setAttribute(name, v);
+}
 var WORK_MAX = 2200;          /* working copy cap: plenty for a 413px tile, kind to phone memory */
 /* The TIFF decoder (above) is embedded in this one HTML file - no
    file requests. The photo keeps its original background exactly
@@ -1761,7 +1930,7 @@ var state = {
   faces: [], crop: null, photoType: "single", typeMode: "auto",
   quantity: 3, generated: false, layout: null, detectToken: 0, loadToken: 0,
   borderEnabled: true,         /* on by default: 4 px black border, drawn inside the photo edge */
-  brightness: 10, contrast: 0, saturation: 5, highlights: 0, shadows: 5,  /* selected person's -50..+50; new person defaults +10/+5/+5, 0 = original */
+  brightness: 10, contrast: 5, saturation: 5, highlights: 0, shadows: 5,  /* selected person's -50..+50; new person defaults +10/+5/+5/0/+5, 0 = original */
   photos: [],          /* one entry per person, in upload order */
   pendingQuantity: 3, pendingQuantityTouched: false,
   activeIndex: -1,     /* person being edited; state fields above mirror it */
@@ -1816,7 +1985,7 @@ function loadEntryToState(e) {
   state.photoType = e ? e.photoType : "single";
   state.typeMode = e ? e.typeMode : "auto";
   state.brightness = e && typeof e.brightness === "number" ? e.brightness : 10;
-  state.contrast = e && typeof e.contrast === "number" ? e.contrast : 0;
+  state.contrast = e && typeof e.contrast === "number" ? e.contrast : 5;
   state.saturation = e && typeof e.saturation === "number" ? e.saturation : 5;
   state.highlights = e && typeof e.highlights === "number" ? e.highlights : 0;
   state.shadows = e && typeof e.shadows === "number" ? e.shadows : 5;
@@ -1824,31 +1993,33 @@ function loadEntryToState(e) {
 }
 function formatAdjust(v) { return v > 0 ? "+" + v : String(v); }
 function updateAdjustReadouts() {
-  els.brightnessOut.textContent = formatAdjust(state.brightness);
-  els.contrastOut.textContent = formatAdjust(state.contrast);
-  els.saturationOut.textContent = formatAdjust(state.saturation);
-  els.highlightsOut.textContent = formatAdjust(state.highlights);
-  els.shadowsOut.textContent = formatAdjust(state.shadows);
+  setText(els.brightnessOut, formatAdjust(state.brightness));
+  setText(els.contrastOut, formatAdjust(state.contrast));
+  setText(els.saturationOut, formatAdjust(state.saturation));
+  setText(els.highlightsOut, formatAdjust(state.highlights));
+  setText(els.shadowsOut, formatAdjust(state.shadows));
 }
 function syncAdjustControls() {
-  els.brightness.value = state.brightness;
-  els.contrast.value = state.contrast;
-  els.saturation.value = state.saturation;
-  els.highlights.value = state.highlights;
-  els.shadows.value = state.shadows;
+  setVal(els.brightness, state.brightness);
+  setVal(els.contrast, state.contrast);
+  setVal(els.saturation, state.saturation);
+  setVal(els.highlights, state.highlights);
+  setVal(els.shadows, state.shadows);
   updateAdjustReadouts();
 }
 function syncEditingControls() {
-  document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
-    r.checked = r.value === state.typeMode;
+  ptypeRadios.forEach(function (r) {
+    var on = r.value === state.typeMode;
+    if (r.checked !== on) r.checked = on;
   });
-  els.tilt.value = state.tilt;
+  setVal(els.tilt, state.tilt);
   updateTiltReadout();
   syncAdjustControls();
   if (state.crop) syncCropSliders(); else syncSliders();
 }
 function selectPhoto(index) {
   if (index < 0 || index >= state.photos.length) return;
+  if (index === state.activeIndex && state.generated) return; /* already editing them: nothing to redo */
   saveActive();
   state.activeIndex = index;
   loadEntryToState(activeEntry());
@@ -1915,7 +2086,7 @@ function createEntry(canvas, name, copies) {
     sourceVersion: 1, tilt: 0, appliedTilt: 0,
     fileName: name,
     faces: [], crop: null, photoType: "single", typeMode: "auto",
-    brightness: 10, contrast: 0, saturation: 5, highlights: 0, shadows: 5,
+    brightness: 10, contrast: 5, saturation: 5, highlights: 0, shadows: 5,
     copies: copies, detectToken: 0, cachePrev: null, cacheFull: null,
     thumbUrl: makeThumb(original)
   };
@@ -1939,6 +2110,7 @@ function renderPersonList() {
     existing[card.dataset.id] = card;
   });
   var seen = {};
+  var total = totalCopies(); /* once, not once per card */
   state.photos.forEach(function (e, i) {
     seen[e.id] = true;
     var card = existing[e.id];
@@ -2008,21 +2180,25 @@ function renderPersonList() {
     }
     var selected = i === state.activeIndex;
     card.classList.toggle("selected", selected);
-    card.setAttribute("aria-label", "Edit Person " + (i + 1) +
+    setAttr(card, "aria-label", "Edit Person " + (i + 1) +
       (selected ? " (selected)" : ""));
-    card._name.textContent = "Person " + (i + 1);
+    setText(card._name, "Person " + (i + 1));
     if (e.thumbUrl && card._img.getAttribute("src") !== e.thumbUrl) {
       card._img.src = e.thumbUrl;
     }
-    card._remove.setAttribute("aria-label", "Remove Person " + (i + 1));
-    card._minus.disabled = e.copies <= 1;
-    card._minus.setAttribute("aria-label",
+    setAttr(card._remove, "aria-label", "Remove Person " + (i + 1));
+    setDisabled(card._minus, e.copies <= 1);
+    setAttr(card._minus, "aria-label",
       "One fewer copy for Person " + (i + 1));
-    card._plus.disabled = totalCopies() >= MAX_TOTAL;
-    card._plus.setAttribute("aria-label",
+    setDisabled(card._plus, total >= MAX_TOTAL);
+    setAttr(card._plus, "aria-label",
       "One more copy for Person " + (i + 1));
-    card._out.textContent = e.copies + (e.copies === 1 ? " copy" : " copies");
-    box.appendChild(card); /* keeps upload order */
+    setText(card._out, e.copies + (e.copies === 1 ? " copy" : " copies"));
+    /* Only move the node when the order actually differs: re-appending
+       every card on every refresh forced layout each time. */
+    if (box.children[i] !== card) {
+      box.insertBefore(card, box.children[i] || null);
+    }
   });
   Object.keys(existing).forEach(function (id) {
     if (!seen[id]) existing[id].remove();
@@ -2030,7 +2206,7 @@ function renderPersonList() {
 }
 
 function setStatus(msg, isError) {
-  els.status.textContent = msg;
+  setText(els.status, msg);
   els.status.classList.toggle("error", !!isError);
 }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -2223,7 +2399,7 @@ function processPhoto(entry) {
   });
 }
 var tiltTimer = null;
-function updateTiltReadout() { els.tiltOut.textContent = formatTilt(state.tilt); }
+function updateTiltReadout() { setText(els.tiltOut, formatTilt(state.tilt)); }
 function resetTilt() {
   /* Only for a new/removed photo, whose working image is unstraightened.
      The tilt Reset button goes through applyTilt so the crop is kept. */
@@ -2319,9 +2495,19 @@ function applyTilt() {
     state.faces = [];
     applyType();
   }
-  if (entry) entry.thumbUrl = makeThumb(state.source);
   refreshControls();
   generate();
+  /* The card thumbnail re-encode (JPEG) is deferred off the tilt
+     path; it catches up a beat later if this is still their photo. */
+  if (entry) {
+    var thumbSource = state.source, thumbVersion = state.sourceVersion;
+    setTimeout(function () {
+      if (state.photos.indexOf(entry) < 0) return;
+      if (entry === activeEntry() && state.sourceVersion !== thumbVersion) return;
+      entry.thumbUrl = makeThumb(thumbSource);
+      renderPersonList();
+    }, 60);
+  }
   if (!pendingDetections) setProcessing(false);
   setStatus("");
 }
@@ -2436,13 +2622,13 @@ function applyType() {
   }
 }
 function syncSliders() {
-  els.zoom.value = 100; els.moveX.value = 0; els.moveY.value = 0;
+  setVal(els.zoom, 100); setVal(els.moveX, 0); setVal(els.moveY, 0);
   updateSliderOutputs();
 }
 function updateSliderOutputs() {
-  els.zoomOut.textContent = els.zoom.value + "%";
-  els.moveXOut.textContent = els.moveX.value;
-  els.moveYOut.textContent = els.moveY.value;
+  setText(els.zoomOut, els.zoom.value + "%");
+  setText(els.moveXOut, els.moveX.value);
+  setText(els.moveYOut, els.moveY.value);
 }
 /* Redraws are coalesced to animation frames: dragging only updates crop
    state, the preview bitmap and the cached photo do the rest. Face
@@ -2460,14 +2646,16 @@ function scheduleSheet() {
   if (sheetRaf || !state.photos.length) return;
   sheetRaf = requestAnimationFrame(function () {
     sheetRaf = 0;
-    if (state.photos.length) generate();
+    /* Crop/adjustment drags only change the selected person's tile,
+       so generate() redraws just their placements (see below). */
+    if (state.photos.length) generate(state.activeIndex);
   });
 }
 function syncCropSliders() {
   if (!state.crop) return;
-  els.zoom.value = Math.round(clamp(state.crop.zoom * 100, 50, 200));
-  els.moveX.value = Math.round(clamp(state.crop.offsetX * 100, -50, 50));
-  els.moveY.value = Math.round(clamp(state.crop.offsetY * 100, -50, 50));
+  setVal(els.zoom, Math.round(clamp(state.crop.zoom * 100, 50, 200)));
+  setVal(els.moveX, Math.round(clamp(state.crop.offsetX * 100, -50, 50)));
+  setVal(els.moveY, Math.round(clamp(state.crop.offsetY * 100, -50, 50)));
   updateSliderOutputs();
 }
 function onCropSliders() {
@@ -2515,16 +2703,17 @@ function adjustTile(ctx, w, h, brightness, contrast, saturation, highlights, sha
   var bf = 1 + brightness / 100, cf = 1 + contrast / 100;
   var sf = 1 + (saturation || 0) / 100;
   var hf = (highlights || 0) / 50, shf = (shadows || 0) / 50;
-  function softTonal(c, delta) {
-    var x = delta > 0 ? c / 255 : 1 - c / 255;
-    var x2 = x * x;
-    return c + delta * (1 - x2 * x2);
-  }
+  /* Brightness/contrast is the same per-channel transform for every
+     pixel, so a 256-entry table replaces the arithmetic. The table
+     holds the exact same floating-point results, and the rest of the
+     maths below is unchanged (inlined only), so exported pixels are
+     identical to before — this loop just runs much faster while a
+     slider is dragged. */
+  var lut = new Float64Array(256);
+  for (var v = 0; v < 256; v++) lut[v] = (v * bf - 128) * cf + 128;
   var img = ctx.getImageData(0, 0, w, h), d = img.data;
   for (var i = 0; i < d.length; i += 4) {
-    var r = (d[i]     * bf - 128) * cf + 128;
-    var g = (d[i + 1] * bf - 128) * cf + 128;
-    var b = (d[i + 2] * bf - 128) * cf + 128;
+    var r = lut[d[i]], g = lut[d[i + 1]], b = lut[d[i + 2]];
     if (sf !== 1) {
       var grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       r = grey + (r - grey) * sf;
@@ -2532,13 +2721,19 @@ function adjustTile(ctx, w, h, brightness, contrast, saturation, highlights, sha
       b = grey + (b - grey) * sf;
     }
     if (hf || shf) {
-      r = clamp(r, 0, 255); g = clamp(g, 0, 255); b = clamp(b, 0, 255);
+      r = Math.max(0, Math.min(255, r));
+      g = Math.max(0, Math.min(255, g));
+      b = Math.max(0, Math.min(255, b));
       var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
       var delta = 40 * (hf * lum * lum + shf * (1 - lum) * (1 - lum));
       if (delta) {
-        r = softTonal(r, delta);
-        g = softTonal(g, delta);
-        b = softTonal(b, delta);
+        var x, x2;
+        x = delta > 0 ? r / 255 : 1 - r / 255; x2 = x * x;
+        r = r + delta * (1 - x2 * x2);
+        x = delta > 0 ? g / 255 : 1 - g / 255; x2 = x * x;
+        g = g + delta * (1 - x2 * x2);
+        x = delta > 0 ? b / 255 : 1 - b / 255; x2 = x * x;
+        b = b + delta * (1 - x2 * x2);
       }
     }
     d[i] = r; d[i + 1] = g; d[i + 2] = b;
@@ -2551,16 +2746,34 @@ function adjustTile(ctx, w, h, brightness, contrast, saturation, highlights, sha
    the layout never change. Drawn after the adjustments so the
    line stays pure black. */
 var BORDER_WIDTH = 4; /* px at 300 DPI */
-function drawPhotoBorder(ctx, w, h) {
-  var lw = BORDER_WIDTH;
+function drawPhotoBorder(ctx, w, h, lw) {
+  lw = lw || BORDER_WIDTH;
   ctx.strokeStyle = "rgb(0,0,0)";
   ctx.lineWidth = lw;
   ctx.strokeRect(lw / 2, lw / 2, w - lw, h - lw);
 }
+/* The key that fully determines one person's tile. Shared by the tile
+   cache and the sheet signature, so "would the sheet change?" is
+   answered without rendering anything. */
+function tileKeyFor(entry, rect) {
+  rect = rect || cropRect(entry.crop, entry.source.width, entry.source.height,
+                      entry.photoType);
+  return [entry.sourceVersion, entry.photoType, rect.left, rect.top,
+          rect.right, rect.bottom,
+          entry.brightness || 0, entry.contrast || 0,
+          entry.saturation || 0, entry.highlights || 0, entry.shadows || 0,
+          state.borderEnabled ? "border" : "noborder"].join("|");
+}
 function renderPhotoFor(entry, full) {
-  /* One person's cropped tile, cached on their entry by crop rect +
-     source version. Preview crops from the downscaled bitmap; export
-     crops from full working resolution. */
+  /* One person's cropped tile, cached on their entry by tile key.
+     Preview crops from the downscaled bitmap at half tile size (the
+     sheet preview itself is half size, so a preview tile is exactly
+     the pixels shown — a quarter of the adjustment work per drag
+     frame, no visible difference). Export crops from full working
+     resolution at the exact 300 DPI tile size, as before.
+     Each cache keeps the last few tiles, so switching photo type,
+     border or a slider back and forth reuses the earlier tile
+     instead of reprocessing the photo every time. */
   if (entry === activeEntry()) saveActive();
   var t = TYPES[entry.photoType];
   var rect = cropRect(entry.crop, entry.source.width, entry.source.height,
@@ -2568,22 +2781,31 @@ function renderPhotoFor(entry, full) {
   var brightness = entry.brightness || 0, contrast = entry.contrast || 0,
       saturation = entry.saturation || 0,
       highlights = entry.highlights || 0, shadows = entry.shadows || 0;
-  var key = [entry.sourceVersion, entry.photoType, rect.left, rect.top,
-             rect.right, rect.bottom, brightness, contrast, saturation, highlights, shadows,
-             state.borderEnabled ? "border" : "noborder"].join("|");
+  var key = tileKeyFor(entry, rect);
   var slot = full ? "cacheFull" : "cachePrev";
-  if (entry[slot] && entry[slot].key === key) return entry[slot].canvas;
+  var cache = entry[slot];
+  if (!cache || typeof cache !== "object" || !cache.map) {
+    cache = entry[slot] = { map: {}, order: [] };
+  }
+  if (cache.map[key]) return cache.map[key];
   var src = full ? entry.source : (entry.previewBitmap || entry.source);
   var sx = src.width / entry.source.width, sy = src.height / entry.source.height;
-  var c = makeCanvas(t.wPx, t.hPx), ctx = c.getContext("2d");
+  var tw = full ? t.wPx : Math.round(t.wPx * SHEET_PREVIEW_SCALE);
+  var th = full ? t.hPx : Math.round(t.hPx * SHEET_PREVIEW_SCALE);
+  var c = makeCanvas(tw, th), ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(src, rect.left * sx, rect.top * sy,
                 (rect.right - rect.left) * sx, (rect.bottom - rect.top) * sy,
-                0, 0, t.wPx, t.hPx);
-  if (brightness || contrast || saturation || highlights || shadows) adjustTile(ctx, t.wPx, t.hPx, brightness, contrast, saturation, highlights, shadows);
-  if (state.borderEnabled) drawPhotoBorder(ctx, t.wPx, t.hPx);
-  entry[slot] = { key: key, canvas: c };
+                0, 0, tw, th);
+  if (brightness || contrast || saturation || highlights || shadows) adjustTile(ctx, tw, th, brightness, contrast, saturation, highlights, shadows);
+  if (state.borderEnabled) {
+    drawPhotoBorder(ctx, tw, th, full ? BORDER_WIDTH : BORDER_WIDTH * SHEET_PREVIEW_SCALE);
+  }
+  cache.map[key] = c;
+  cache.order.push(key);
+  var keep = full ? 2 : 8;
+  while (cache.order.length > keep) delete cache.map[cache.order.shift()];
   return c;
 }
 function renderPhoto(full) {
@@ -2613,7 +2835,10 @@ function drawSheetTo(ctx, photo, layout, guides, scale) {
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   layout.placements.forEach(function (pl) {
-    ctx.drawImage(rotatedPhoto(tileForPlacement(photo, pl), pl.rotated), pl.x, pl.y);
+    /* Destination size is the placement footprint: full tiles match it
+       exactly (export unchanged), half-size preview tiles fill it. */
+    ctx.drawImage(rotatedPhoto(tileForPlacement(photo, pl), pl.rotated),
+                  pl.x, pl.y, pl.width, pl.height);
   });
   if (guides) {
     ctx.strokeStyle = "rgb(190,190,190)";
@@ -2635,29 +2860,85 @@ function renderFullSheet(photo) {
               state.layout || currentLayout(), els.guides.checked, 1);
   return c;
 }
+var lastSheetVisible = null;
 function updateSheetVisibility() {
   var showSheet = state.generated && state.photos.length > 0;
+  var placeholder = state.photos.length
+    ? "Preparing preview." : "Load a photograph.";
+  var visKey = showSheet + "|" + placeholder;
+  if (visKey === lastSheetVisible) return; /* nothing changed: no DOM writes */
+  lastSheetVisible = visKey;
   els.sheet.hidden = !showSheet;
   if (!showSheet) {
     /* Never leave a previous sheet on the canvas beside the
        placeholder. */
     els.sheet.getContext("2d").clearRect(0, 0, els.sheet.width, els.sheet.height);
+    lastSheetSig = ""; /* canvas was cleared: next generate must redraw */
   }
   els.sheetPlaceholder.hidden = showSheet;
-  els.sheetPlaceholder.textContent = state.photos.length
-    ? "Preparing preview." : "Load a photograph.";
-  els.exportJpeg.disabled = !showSheet;
-  els.exportPsd.disabled = !showSheet;
-  els.printDirect.disabled = !showSheet;
+  setText(els.sheetPlaceholder, placeholder);
+  setDisabled(els.exportJpeg, !showSheet);
+  setDisabled(els.exportPsd, !showSheet);
+  setDisabled(els.printDirect, !showSheet);
 }
-function generate() {
+/* Signatures of what is currently drawn on the sheet canvas. When a
+   change cannot alter the sheet (selecting a different person, a drag
+   frame that rounds to the same crop rect, re-clicking the same
+   quantity) generate() returns without touching the canvas at all.
+   When only one person's tile changed (crop/adjustment drag) and the
+   layout is the same, only that person's placements are repainted. */
+var lastSheetSig = "", lastLayoutSig = "", lastGuides = null;
+function layoutSignature() {
+  return state.photos.map(function (e) {
+    return e.id + ":" + e.photoType + "x" + e.copies;
+  }).join(",");
+}
+function sheetSignature(layoutSig) {
+  return layoutSig + "#" + (els.guides.checked ? "g" : "-") + "#" +
+    state.photos.map(function (e) { return e.id + "=" + tileKeyFor(e); }).join(";");
+}
+function generate(onlyPerson) {
   if (!state.photos.length) return;
   saveActive();
   state.quantity = totalCopies();
-  state.layout = currentLayout();
-  var tiles = state.photos.map(function (e) { return renderPhotoFor(e, false); });
-  drawSheetTo(els.sheet.getContext("2d"), tiles,
-              state.layout, els.guides.checked, SHEET_PREVIEW_SCALE);
+  var layoutSig = layoutSignature();
+  if (!state.layout || layoutSig !== lastLayoutSig) {
+    state.layout = currentLayout();
+  }
+  var sig = sheetSignature(layoutSig);
+  if (state.generated && sig === lastSheetSig) return; /* sheet already shows this */
+  var guides = els.guides.checked;
+  var ctx = els.sheet.getContext("2d");
+  var partial = state.generated && lastSheetSig &&
+    typeof onlyPerson === "number" && onlyPerson >= 0 &&
+    state.photos[onlyPerson] &&
+    layoutSig === lastLayoutSig && guides === lastGuides;
+  if (partial) {
+    var tile = renderPhotoFor(state.photos[onlyPerson], false);
+    ctx.save();
+    ctx.scale(SHEET_PREVIEW_SCALE, SHEET_PREVIEW_SCALE);
+    state.layout.placements.forEach(function (pl) {
+      if ((pl.photoIndex || 0) !== onlyPerson) return;
+      ctx.fillStyle = "#ffffff";
+      /* 1px extra clears the old cut-guide stroke; the minimum gap
+         between photos is far wider, so neighbours are untouched. */
+      ctx.fillRect(pl.x - 1, pl.y - 1, pl.width + 2, pl.height + 2);
+      ctx.drawImage(rotatedPhoto(tile, pl.rotated),
+                    pl.x, pl.y, pl.width, pl.height);
+      if (guides) {
+        ctx.strokeStyle = "rgb(190,190,190)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pl.x - 0.5, pl.y - 0.5, pl.width + 1, pl.height + 1);
+      }
+    });
+    ctx.restore();
+  } else {
+    var tiles = state.photos.map(function (e) { return renderPhotoFor(e, false); });
+    drawSheetTo(ctx, tiles, state.layout, guides, SHEET_PREVIEW_SCALE);
+  }
+  lastSheetSig = sig;
+  lastLayoutSig = layoutSig;
+  lastGuides = guides;
   state.generated = true;
   updateSheetVisibility();
   renderPersonList();
@@ -2666,11 +2947,28 @@ function regenerateIfNeeded() { if (state.generated && state.photos.length) gene
 
 /* ---------- original-photo preview with crop overlay ---------- */
 var previewGeom = null;
+var lastPreviewSig = "", previewBg = null, previewBgSrc = null, previewBgKey = "";
 function drawPreview() {
   var canvas = els.preview, ctx = canvas.getContext("2d");
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   var cssW = canvas.clientWidth, cssH = canvas.clientHeight;
   if (!cssW || !cssH) return;
+  /* Skip the redraw entirely when nothing this canvas shows has
+     changed (quantity/border/guides/adjustment changes all schedule
+     a preview redraw they do not affect). */
+  var entry = activeEntry();
+  var r0 = (state.source && state.crop)
+    ? cropRect(state.crop, state.source.width, state.source.height, state.photoType)
+    : null;
+  var sig = [entry ? entry.id : "-", state.sourceVersion, state.photoType,
+             cssW, cssH, dpr,
+             r0 ? [r0.left, r0.top, r0.right, r0.bottom].join(",") : "-",
+             state.faces.map(function (f) {
+               return [Math.round(f.x), Math.round(f.y),
+                       Math.round(f.width), Math.round(f.height)].join(",");
+             }).join(";")].join("|");
+  if (sig === lastPreviewSig && previewGeom) return;
+  lastPreviewSig = sig;
   if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
@@ -2678,13 +2976,27 @@ function drawPreview() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssW, cssH);
   previewGeom = null;
-  if (!state.source) return;
+  if (!state.source) { previewGeom = { dx: 0, dy: 0, dw: 0, dh: 0, iw: 0, ih: 0 }; return; }
   var iw = state.source.width, ih = state.source.height;
   var scale = Math.min(cssW / iw, cssH / ih);
   var dw = iw * scale, dh = ih * scale;
   var dx = (cssW - dw) / 2, dy = (cssH - dh) / 2;
   previewGeom = { dx: dx, dy: dy, dw: dw, dh: dh, iw: iw, ih: ih };
-  ctx.drawImage(state.previewBitmap || state.source, dx, dy, dw, dh);
+  /* The photo itself is scaled once into a cached layer at display
+     size; crop drags then blit it 1:1 and only the overlay moves,
+     instead of re-scaling the big bitmap every frame. Same pixels. */
+  var bitmap = state.previewBitmap || state.source;
+  var bgKey = [cssW, cssH, dpr, Math.round(dx * 10), Math.round(dy * 10),
+               Math.round(dw * 10), Math.round(dh * 10)].join("|");
+  if (!previewBg || previewBgSrc !== bitmap || previewBgKey !== bgKey) {
+    previewBg = makeCanvas(canvas.width, canvas.height);
+    var bctx = previewBg.getContext("2d");
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bctx.drawImage(bitmap, dx, dy, dw, dh);
+    previewBgSrc = bitmap;
+    previewBgKey = bgKey;
+  }
+  ctx.drawImage(previewBg, 0, 0, cssW, cssH);
   if (state.crop) {
     var r = cropRect(state.crop, iw, ih, state.photoType);
     var cx = dx + r.left * dw / iw, cy = dy + r.top * dh / ih;
@@ -2716,24 +3028,24 @@ function refreshControls() {
   var has = !!entry && !!state.source;
   var people = state.photos.length;
   els.drop.classList.toggle("has-photo", has);
-  els.browse.textContent = people ? "Add photo\u2026" : "Browse\u2026";
-  els.remove.textContent = people > 1 ? "Remove selected" : "Remove";
-  els.remove.disabled = !has;
-  els.resetCrop.disabled = !has;
+  setText(els.browse, people ? "Add photo\u2026" : "Browse\u2026");
+  setText(els.remove, people > 1 ? "Remove selected" : "Remove");
+  setDisabled(els.remove, !has);
+  setDisabled(els.resetCrop, !has);
   [els.zoom, els.moveX, els.moveY, els.tilt, els.tiltReset,
    els.tiltMinus, els.tiltPlus, els.brightness, els.contrast, els.saturation,
    els.highlights, els.shadows,
-   els.adjustReset].forEach(function (sl) { sl.disabled = !has; });
-  els.photoBorder.checked = state.borderEnabled;
-  document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
-    r.disabled = !has;
-  });
+   els.adjustReset].forEach(function (sl) { setDisabled(sl, !has); });
+  if (els.photoBorder.checked !== state.borderEnabled) {
+    els.photoBorder.checked = state.borderEnabled;
+  }
+  ptypeRadios.forEach(function (r) { setDisabled(r, !has); });
   /* The 3/6/9/10 selector is the single-person shortcut and stays in
      sync with that person's copies. With several people it is
      disabled: each person's \u2212 / + stepper sets their copies. */
-  els.qtyGroup.querySelectorAll("button").forEach(function (b) {
-    b.disabled = people > 1;
-    b.setAttribute("aria-pressed",
+  qtyButtons.forEach(function (b) {
+    setDisabled(b, people > 1);
+    setAttr(b, "aria-pressed",
       (people === 1 && entry && parseInt(b.dataset.qty, 10) === entry.copies) ||
       (people === 0 && parseInt(b.dataset.qty, 10) === state.pendingQuantity)
         ? "true" : "false");
@@ -3210,7 +3522,7 @@ els.file.addEventListener("change", function () {
 els.remove.addEventListener("click", function () {
   if (state.activeIndex >= 0) removePhoto(state.activeIndex);
 });
-document.querySelectorAll('input[name="ptype"]').forEach(function (radio) {
+ptypeRadios.forEach(function (radio) {
   radio.addEventListener("change", function () {
     if (!radio.checked) return;
     if (!activeEntry()) return;
@@ -3254,7 +3566,9 @@ els.qtyGroup.addEventListener("click", function (e) {
     setStatus("");
     return;
   }
-  entry.copies = parseInt(btn.dataset.qty, 10);
+  var qty = parseInt(btn.dataset.qty, 10);
+  if (qty === entry.copies) { setStatus(""); return; } /* already that many */
+  entry.copies = qty;
   refreshControls();
   generate();
   setStatus("");
@@ -3283,7 +3597,7 @@ els.saturation.addEventListener("input", onAdjustInput);
 els.highlights.addEventListener("input", onAdjustInput);
 els.shadows.addEventListener("input", onAdjustInput);
 els.adjustReset.addEventListener("click", function () {
-  state.brightness = 10; state.contrast = 0; state.saturation = 5;
+  state.brightness = 10; state.contrast = 5; state.saturation = 5;
   state.highlights = 0; state.shadows = 5;
   syncAdjustControls();
   saveActive();
