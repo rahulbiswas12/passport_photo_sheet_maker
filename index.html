@@ -3009,11 +3009,16 @@ function download(blob, filename) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
 }
 function exportStem() {
-  if (state.photos.length > 1) {
-    return "passport_photos_sheet_" + totalCopies();
-  }
-  var stem = (state.fileName || "passport").replace(/\.[^.]+$/, "") || "passport";
-  return stem + "_sheet_" + totalCopies();
+  /* PassportSheet_<totalCopies>copies_<DDMonYYYY>, e.g.
+     PassportSheet_9copies_23Dec2026 - same stem for .jpg, .psd and
+     the print .pdf, single and multi-person alike. Date is the
+     export day in local time. */
+  var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var now = new Date();
+  var day = ("0" + now.getDate()).slice(-2);
+  return "PassportSheet_" + totalCopies() + "copies_" +
+    day + months[now.getMonth()] + now.getFullYear();
 }
 els.exportJpeg.addEventListener("click", function () {
   if (!state.generated) return;
@@ -3021,8 +3026,9 @@ els.exportJpeg.addEventListener("click", function () {
     if (!blob) { setStatus("JPEG export failed in this browser.", true); return; }
     blob.arrayBuffer().then(function (buf) {
       var patched = patchJpegDpi(new Uint8Array(buf), DPI);
-      download(new Blob([patched], { type: "image/jpeg" }), exportStem() + ".jpg");
-      setStatus("Saved JPEG: " + exportStem() + ".jpg (1200 × 1800 px, 300 DPI). Print at 100% on 4 × 6 inch paper.");
+      var filename = exportStem() + ".jpg";
+      download(new Blob([patched], { type: "image/jpeg" }), filename);
+      setStatus("Saved JPEG: " + filename + " (1200 × 1800 px, 300 DPI). Print at 100% on 4 × 6 inch paper.");
     });
   }, "image/jpeg", 0.96);
 });
@@ -3035,9 +3041,10 @@ els.exportPsd.addEventListener("click", function () {
       saveActive();
       var tiles = state.photos.map(function (e) { return renderPhotoFor(e, true); });
       var bytes = await buildPsdBytesAsync(tiles, state.layout, els.guides.checked, renderFullSheet(tiles));
-      download(new Blob([bytes], { type: "image/vnd.adobe.photoshop" }), exportStem() + ".psd");
+      var filename = exportStem() + ".psd";
+      download(new Blob([bytes], { type: "image/vnd.adobe.photoshop" }), filename);
       var layers = state.layout.placements.length + 1 + (els.guides.checked ? 1 : 0);
-      setStatus("Saved PSD: " + exportStem() + ".psd (" + layers + " layers, 1200 × 1800 px, 300 DPI, " +
+      setStatus("Saved PSD: " + filename + " (" + layers + " layers, 1200 × 1800 px, 300 DPI, " +
         formatFileSize(bytes.length) + ").");
     } catch (e) {
       setStatus("PSD export failed: " + e.message, true);
