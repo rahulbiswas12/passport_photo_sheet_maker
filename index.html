@@ -39,7 +39,7 @@
      fit inside the viewport, otherwise a sticky panel taller than the
      screen gets pushed up at the page bottom and slides back down when
      the left column grows. Capping the sheet canvas by
-     viewport height (canvas is 2:3, so width = height x 2/3; ~306px is
+     viewport height (canvas is 2:3, so width = height x 2/3; ~250px is
      the panel heading, padding and buttons around it) keeps the panel
      in one fixed position while the controls scroll. */
   @media (min-width:861px){
@@ -47,7 +47,7 @@
       max-height:calc(100dvh - 28px);overflow-y:auto;
       overscroll-behavior:contain;scrollbar-width:thin;
     }
-    .sheet-box canvas{width:min(100%,460px,max(200px,calc((100dvh - 306px)*.6667)))}
+    .sheet-box canvas{width:min(100%,460px,max(200px,calc((100dvh - 250px)*.6667)))}
   }
   .spec{color:var(--muted);font-size:13.5px;margin:0 0 12px}
   .spec strong{color:var(--ink)}
@@ -156,7 +156,6 @@
   /* [hidden] must win over the canvas display:block above, otherwise a
      removed photo's sheet stays visible beside the placeholder. */
   .sheet-box canvas[hidden],.sheet-box .placeholder[hidden]{display:none}
-  .print-direct-btn{width:100%;margin-top:8px;padding:11px 8px}
   .processing{
     position:absolute;top:10px;right:10px;display:flex;align-items:center;gap:8px;
     background:var(--panel);border:1px solid var(--line-strong);border-radius:999px;
@@ -356,18 +355,16 @@
       <span>Cut guides</span>
     </label>
 
-    <button type="button" class="btn primary" id="generateBtn">Generate sheet</button>
   </section>
 
-  <section class="panel sheet-panel" aria-label="Print sheet">
+  <section class="panel sheet-panel" aria-label="Preview and printing">
     <h2>Preview</h2>
     <div class="sheet-box" id="sheetBox">
-      <canvas id="sheet" width="600" height="900" hidden aria-label="Print sheet preview, 1200 by 1800 pixels at full size on export"></canvas>
+      <canvas id="sheet" width="600" height="900" hidden aria-label="Sheet preview, 1200 by 1800 pixels at full size on export"></canvas>
       <div class="processing" id="processing" hidden><span class="spinner" aria-hidden="true"></span>Processing…</div>
       <div class="placeholder" id="sheetPlaceholder">Load a photograph.</div>
     </div>
-    <button type="button" class="btn primary print-btn" id="printSheetBtn" disabled>Print sheet</button>
-    <button type="button" class="btn print-direct-btn" id="printDirectBtn" disabled>Print directly</button>
+    <button type="button" class="btn primary print-btn" id="printDirectBtn" disabled>Print directly</button>
     <div class="exports">
       <button type="button" class="btn" id="exportJpegBtn" disabled>Export JPEG</button>
       <button type="button" class="btn" id="exportPsdBtn" disabled>Export PSD (layered)</button>
@@ -1740,11 +1737,11 @@ var els = {
   highlights: $("highlights"), highlightsOut: $("highlightsOut"),
   shadows: $("shadows"), shadowsOut: $("shadowsOut"),
   adjustReset: $("adjustResetBtn"),
-  guides: $("guides"), generate: $("generateBtn"),
+  guides: $("guides"),
   processing: $("processing"),
   sheet: $("sheet"), sheetPlaceholder: $("sheetPlaceholder"),
   exportJpeg: $("exportJpegBtn"), exportPsd: $("exportPsdBtn"),
-  printSheet: $("printSheetBtn"), printDirect: $("printDirectBtn"), printImg: $("printSheetImg"),
+  printDirect: $("printDirectBtn"), printImg: $("printSheetImg"),
   printStatus: $("printStatus")
 };
 var WORK_MAX = 2200;          /* working copy cap: plenty for a 413px tile, kind to phone memory */
@@ -2648,10 +2645,9 @@ function updateSheetVisibility() {
   }
   els.sheetPlaceholder.hidden = showSheet;
   els.sheetPlaceholder.textContent = state.photos.length
-    ? "Generate a sheet." : "Load a photograph.";
+    ? "Preparing preview." : "Load a photograph.";
   els.exportJpeg.disabled = !showSheet;
   els.exportPsd.disabled = !showSheet;
-  els.printSheet.disabled = !showSheet;
   els.printDirect.disabled = !showSheet;
 }
 function generate() {
@@ -2723,7 +2719,6 @@ function refreshControls() {
   els.browse.textContent = people ? "Add photo\u2026" : "Browse\u2026";
   els.remove.textContent = people > 1 ? "Remove selected" : "Remove";
   els.remove.disabled = !has;
-  els.generate.disabled = !has;
   els.resetCrop.disabled = !has;
   [els.zoom, els.moveX, els.moveY, els.tilt, els.tiltReset,
    els.tiltMinus, els.tiltPlus, els.brightness, els.contrast, els.saturation,
@@ -3051,19 +3046,12 @@ els.exportPsd.addEventListener("click", function () {
 });
 
 /* ---------- one-click printing ----------
-   "Print sheet" opens a print-ready PDF: one page, exactly
-   288 x 432 pt (4 x 6 inch), sheet image full-bleed with no margins.
-   The PDF page size is what makes the print dialog select 4 x 6
-   paper instead of defaulting to A4 - HTML @page size is only a
-   request, and Chrome/printer defaults often override it (the user
-   saw exactly that on the published site: dialog opened, paper A4).
-   Try opening the PDF in a new tab first; if that is blocked (or
-   inside Muse, where print dialogs are blocked silently), download
-   it. The only status text is the short Actual-size reminder.
-   "Print directly" (below) is kept alongside it at the user's
-   request: it uses the browser dialog with the @media print CSS
-   (sheet only, @page 4 x 6), though Chrome/printer defaults may
-   still keep A4 there - hence the Actual-size reminder. */
+   "Print directly" uses the browser dialog with the @media print
+   CSS (sheet only, @page 4 x 6). The print-ready PDF below (one
+   page, exactly 288 x 432 pt = 4 x 6 inch, sheet image full-bleed)
+   is kept only as this button's fallback: inside Muse, where
+   print dialogs are blocked silently, and if the dialog never
+   starts. The only status text is the short Actual-size reminder. */
 var printObjectUrl = null;
 var printSheetReady = false;
 var printStarted = false;
@@ -3170,22 +3158,12 @@ function deliverPrintPdf() {
   download(blob, filename);
   setPrintStatus("Print at Actual size / 100%.");
 }
-els.printSheet.addEventListener("click", function () {
-  if (!state.generated || !state.photos.length) return;
-  els.printSheet.disabled = true;
-  try {
-    deliverPrintPdf();
-  } finally {
-    var ready = !!(state.generated && state.photos.length);
-    els.printSheet.disabled = !ready;
-  }
-});
 els.printDirect.addEventListener("click", function () {
   if (!state.generated || !state.photos.length) return;
   if (isEmbeddedView()) {
     /* Inside Muse the browser print dialog is blocked silently, so
-       deliver the same 4 x 6 PDF as Print sheet instead of claiming
-       a dialog opened. On the open web this button prints directly. */
+       deliver the 4 x 6 PDF instead of claiming a dialog opened.
+       On the open web this button prints directly. */
     deliverPrintPdf();
     return;
   }
@@ -3311,11 +3289,6 @@ els.adjustReset.addEventListener("click", function () {
   saveActive();
   if (state.photos.length) generate();
 });
-els.generate.addEventListener("click", function () {
-  generate();
-  setStatus("");
-});
-
 /* Drag & drop anywhere on the page */
 ["dragenter", "dragover"].forEach(function (ev) {
   document.addEventListener(ev, function (e) {
