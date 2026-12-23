@@ -76,7 +76,7 @@
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue","Segoe UI",system-ui,"Noto Sans",Roboto,sans-serif;
     font-size:15px; line-height:1.45; letter-spacing:-.01em;
     -webkit-font-smoothing:antialiased;
-    padding:18px 18px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    padding:14px 14px max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
   }
   /* Gradient backdrop on its own fixed layer: painted once and simply
      composited while the page scrolls over it. (background-attachment:
@@ -91,7 +91,10 @@
   button,input,select{font:inherit;color:inherit}
   button{min-height:40px;cursor:pointer}
   button:disabled{cursor:not-allowed}
-  .wrap{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:18px;align-items:start}
+  /* Full page width: no max-width cap, so on a wide desktop the two
+     panels stretch to the edges (14px body margin) instead of sitting
+     in a centred 1280px column with empty space either side. */
+  .wrap{width:100%;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:16px;align-items:start}
   .panel{
     /* Frosted glass without backdrop-filter: mostly-opaque translucent
        fill (the gradient still tints it) plus a soft sheen painted on
@@ -102,7 +105,7 @@
   }
   /* translateZ(0): the sticky preview gets its own composited layer,
      so its shadow/gradient paint once and scrolling just moves it */
-  .sheet-panel{position:sticky;top:18px;align-self:start;transform:translateZ(0)}
+  .sheet-panel{position:sticky;top:14px;align-self:start;transform:translateZ(0)}
   /* Desktop: the whole preview panel (sheet + print/export buttons) must
      fit inside the viewport, otherwise a sticky panel taller than the
      screen gets pushed up at the page bottom and slides back down when
@@ -112,10 +115,9 @@
      in one fixed position while the controls scroll. */
   @media (min-width:861px){
     .sheet-panel{
-      max-height:calc(100dvh - 36px);overflow-y:auto;
+      max-height:calc(100dvh - 28px);overflow-y:auto;
       overscroll-behavior:contain;scrollbar-width:thin;
     }
-    .sheet-box canvas{width:min(100%,460px,max(200px,calc((100dvh - 262px)*.6667)))}
   }
   .spec{
     display:inline-block;color:var(--muted);font-size:13.5px;margin:0 0 14px;
@@ -321,6 +323,23 @@
   .exports{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
   .exports .btn{padding:11px 8px}
   .print-btn{margin-top:14px;min-height:50px;font-size:16px}
+  /* Desktop full-width sizing. This block must stay after the base
+     .drop/.sheet-box rules above: same specificity, so source order
+     decides, and an earlier copy of these rules was silently
+     overridden by the base 330px/460px sizes. */
+  @media (min-width:861px){
+    /* Sheet preview as large as the viewport height allows, up to the
+       canvas's native 600px width (was capped at 460px, which left the
+       widened preview panel mostly empty on tall screens). */
+    .sheet-box canvas{width:min(100%,600px,max(200px,calc((100dvh - 262px)*.6667)))}
+    /* Reserve the same height before a photo loads, so the preview
+       panel fills the screen height instead of collapsing short. */
+    .sheet-box{min-height:max(320px,calc(100dvh - 240px))}
+    /* Bigger crop preview to match the wider controls panel; height
+       tracks the viewport so the photo is easier to judge. The canvas
+       redraws from its client size, so drag/zoom geometry follows. */
+    .drop canvas{height:clamp(360px,46dvh,560px)}
+  }
   /* print-only sheet: hidden on screen, the only thing that prints */
   #printSheet{display:none}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
