@@ -42,6 +42,27 @@
   .hint{color:var(--muted);font-size:13px}
   .status{color:var(--muted);font-size:13px;margin:10px 0 0;overflow-wrap:anywhere}
   .status.error{color:var(--danger)}
+  /* people on the sheet */
+  .total-note{margin:14px 0 8px}
+  .total-note:empty{display:none}
+  .person-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+  .person-list:empty{display:none}
+  .person-card{
+    display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:6px 10px;align-items:center;
+    border:1.5px solid var(--line-strong);border-radius:10px;padding:8px;cursor:pointer;background:var(--panel);
+  }
+  .person-card.selected{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .person-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .person-thumb{width:54px;height:72px;object-fit:cover;border-radius:6px;background:var(--preview-bg);display:block}
+  .person-meta{min-width:0}
+  .person-name{font-weight:700;font-size:14.5px}
+  .person-file{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .person-remove{padding:4px 9px;min-height:36px;align-self:start}
+  .copies{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .copies output{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+  .step-btn{width:44px;padding:6px 0;font-size:18px;line-height:1}
+  .qty button:disabled{background:var(--disabled-bg);color:var(--disabled-ink);border-color:var(--disabled-bg);cursor:not-allowed}
+  .types label:has(input:disabled){opacity:.55;cursor:not-allowed}
   /* upload / crop preview */
   .drop{
     position:relative;background:var(--preview-bg);border:1.5px dashed var(--line-strong);
@@ -159,6 +180,14 @@
     .qty button{min-height:44px;min-width:44px}
     .exports .btn{min-height:44px}
     .tilt-steps .btn,.tilt-reset{min-height:44px;min-width:44px}
+    .person-list{grid-template-columns:repeat(auto-fill,minmax(148px,1fr))}
+    .person-card{grid-template-columns:40px minmax(0,1fr) 36px;padding:7px;gap:6px 7px}
+    .person-thumb{width:40px;height:54px}
+    .person-name{font-size:15px;white-space:nowrap}
+    .person-file{font-size:12.5px}
+    .copies output{font-size:14px}
+    .step-btn{min-height:44px;min-width:44px}
+    .person-remove{min-height:36px;min-width:36px;padding:0}
     input[type="range"]{height:44px;min-height:44px;min-width:0}
     /* controls wrap/stack cleanly instead of overflowing */
     .row .btn{flex:1 1 130px}
@@ -200,20 +229,23 @@
     <div class="drop" id="drop">
       <canvas id="preview" aria-label="Original photograph with crop outline. Drag to move the crop, scroll or pinch to zoom."></canvas>
       <div class="empty" id="dropEmpty">
-        <span class="big">Drag &amp; drop a photograph here</span>
-        <span>or tap to browse</span>
-        <span class="hint">JPG · JPEG · PNG · BMP · WebP · TIFF</span>
+        <span class="big">Drag &amp; drop photographs here</span>
+        <span>one per person — add 2 or 3 people if you like, or tap to browse</span>
+        <span class="hint">JPG · JPEG · PNG · BMP · WebP · TIFF · you can add more later</span>
       </div>
     </div>
 
     <div class="row mt">
       <button type="button" class="btn" id="browseBtn">Browse…</button>
       <button type="button" class="btn" id="removeBtn" disabled>Remove</button>
-      <input type="file" id="fileInput" class="sr-only" accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,image/jpeg,image/png,image/bmp,image/webp,image/tiff" aria-label="Choose a photograph" />
+      <input type="file" id="fileInput" hidden multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,image/jpeg,image/png,image/bmp,image/webp,image/tiff" aria-label="Choose photographs, one per person" />
     </div>
-    <p class="status" id="status" role="status" aria-live="polite">No photograph loaded. Drop a photo or browse to begin.</p>
+    <p class="status" id="status" role="status" aria-live="polite">No photograph loaded. Drop one photo per person (2 or 3 people is fine) or browse to begin.</p>
 
-    <h2>Photo type</h2>
+    <p class="hint total-note" id="totalNote"></p>
+    <div class="person-list" id="personList" aria-label="People on this sheet"></div>
+
+    <h2>Photo type <span class="hint" style="font-weight:400">(selected person)</span></h2>
     <div class="types" role="radiogroup" aria-label="Photo type">
       <label><input type="radio" name="ptype" value="auto" checked /> Auto-detect</label>
       <label><input type="radio" name="ptype" value="single" /> Single person</label>
@@ -1497,36 +1529,56 @@ function fitGap(content, gaps, canvas) {
   var gap = Math.floor(available / gaps);
   return Math.max(MIN_GAP, Math.min(PREFERRED_GAP, gap));
 }
-function computeLayout(type, quantity) {
-  var rows = ROW_PLANS[type + ":" + quantity];
-  if (!rows) throw new Error("Quantity must be 3, 6, 9 or 10");
-  var t = TYPES[type], pw = t.wPx, ph = t.hPx;
-  function size(rot) { return rot ? [ph, pw] : [pw, ph]; }
-  var rowWidths = rows.map(function (r) { return r.reduce(function (s, rot) { return s + size(rot)[0]; }, 0); });
-  var rowHeights = rows.map(function (r) { return Math.max.apply(null, r.map(function (rot) { return size(rot)[1]; })); });
+function computeLayoutForItems(items) {
+  /* items: one entry per printed copy, in sheet order (grouped by
+     person). Every footprint is 25 x 35 mm except a single-person
+     photo in positions 7-10 of a full 10 sheet, which is rotated
+     90 degrees clockwise (35 x 25 mm footprint) exactly as before.
+     Couple photos (35 x 25 mm tiles) are always placed rotated, so
+     their footprint is also 25 x 35 mm. Mixed types therefore share
+     the same grid with no overlap and no size change. */
+  if (!items || !items.length) throw new Error("No photos to lay out");
+  var total = items.length;
+  var rowSizes;
+  if (total === 10) rowSizes = [3, 3, 2, 2];
+  else {
+    rowSizes = [];
+    for (var left = total; left > 0; left -= 3) rowSizes.push(Math.min(3, left));
+  }
+  var rows = [], at = 0;
+  rowSizes.forEach(function (n) { rows.push(items.slice(at, at + n)); at += n; });
+  function spec(item, position) {
+    var t = TYPES[item.type];
+    var rotated = item.type === "couple" || (total === 10 && position >= 7);
+    return { item: item, position: position, rotated: rotated,
+             width: rotated ? t.hPx : t.wPx, height: rotated ? t.wPx : t.hPx };
+  }
+  var pos = 0;
+  var rowSpecs = rows.map(function (row) {
+    return row.map(function (item) { return spec(item, ++pos); });
+  });
+  var rowWidths = rowSpecs.map(function (r) {
+    return r.reduce(function (sum, sp) { return sum + sp.width; }, 0);
+  });
+  var rowHeights = rowSpecs.map(function (r) {
+    return Math.max.apply(null, r.map(function (sp) { return sp.height; }));
+  });
   var maxCols = Math.max.apply(null, rows.map(function (r) { return r.length; }));
   var gapX = fitGap(Math.max.apply(null, rowWidths), maxCols - 1, CANVAS_W);
   var gapY = fitGap(rowHeights.reduce(function (a, b) { return a + b; }, 0), rows.length - 1, CANVAS_H);
   var totalH = rowHeights.reduce(function (a, b) { return a + b; }, 0) + gapY * (rows.length - 1);
   /* Top-anchored, per the reference sketches: rows start at the top of
-     the sheet (3 = top row only, 6 = top two rows) and any unused space
-     stays blank at the bottom - photos are NOT vertically centred.
-     Top margin matches the side margin of the widest row, reduced only
-     when the layout is too tall to allow it (couple x10). */
+     the sheet and any unused space stays blank at the bottom. Top
+     margin matches the side margin of the widest row, reduced only
+     when the layout is too tall to allow it (a full 10 sheet). */
   var marginX = Math.floor((CANVAS_W - (Math.max.apply(null, rowWidths) + gapX * (maxCols - 1))) / 2);
-  /* Preserve the 5mm cutting gap: if the full top margin would push
-     the last row too close to the bottom edge, reduce the top margin
-     first (down to 32px), and only then trim the gap. Couple x10 is
-     too tall for a 5mm gap at any margin, so it centres with the
-     largest gap that fits - photo size is never reduced. */
   var bottomReserve = 48;
   var startY = marginX;
   if (startY + totalH > CANVAS_H - bottomReserve) {
     startY = CANVAS_H - bottomReserve - totalH;
   }
   if (startY < 32 && rows.length > 1) {
-    /* Too tall for the full margin and 5mm gap (couple x10: four rows
-       of 413px = 1652px, so 59px gaps cannot fit the 1800px sheet).
+    /* Too tall for the full margin and 5mm gap (four 413px rows).
        Use the largest row gap that fits with even top/bottom margins;
        photo size is never reduced. */
     var sumH = rowHeights.reduce(function (a, b) { return a + b; }, 0);
@@ -1535,23 +1587,33 @@ function computeLayout(type, quantity) {
     totalH = sumH + gapY * (rows.length - 1);
     startY = Math.floor((CANVAS_H - totalH) / 2);
   }
-  if (startY < MIN_MARGIN) { /* still too tall: centre what fits */
+  if (startY < MIN_MARGIN) {
     startY = Math.max(MIN_MARGIN, Math.floor((CANVAS_H - totalH) / 2));
   }
   var y = startY;
-  var placements = [], index = 0;
-  rows.forEach(function (row, ri) {
+  var placements = [];
+  rowSpecs.forEach(function (row, ri) {
     var rowTotalW = rowWidths[ri] + gapX * (row.length - 1);
     var x = Math.floor((CANVAS_W - rowTotalW) / 2);
-    row.forEach(function (rot) {
-      var s = size(rot);
-      placements.push({ index: ++index, x: x, y: y, width: s[0], height: s[1], rotated: rot });
-      x += s[0] + gapX;
+    row.forEach(function (sp) {
+      placements.push({ index: sp.position, x: x, y: y,
+                        width: sp.width, height: sp.height, rotated: sp.rotated,
+                        type: sp.item.type,
+                        photoIndex: sp.item.photoIndex || 0,
+                        personNumber: sp.item.personNumber || ((sp.item.photoIndex || 0) + 1) });
+      x += sp.width + gapX;
     });
     y += rowHeights[ri] + gapY;
   });
-  return { type: type, quantity: quantity, placements: placements, gapX: gapX, gapY: gapY,
-           marginX: marginX, marginY: startY, rows: rows.map(function (r) { return r.length; }) };
+  return { type: items[0].type, quantity: total, total: total,
+           placements: placements, gapX: gapX, gapY: gapY,
+           marginX: marginX, marginY: startY,
+           rows: rows.map(function (r) { return r.length; }) };
+}
+function computeLayout(type, quantity) {
+  var items = [];
+  for (var i = 0; i < quantity; i++) items.push({ type: type, photoIndex: 0, personNumber: 1 });
+  return computeLayoutForItems(items);
 }
 
 /* ---------- crop state (port of cropping.py) ---------- */
@@ -1607,6 +1669,7 @@ var $ = function (id) { return document.getElementById(id); };
 var els = {
   drop: $("drop"), preview: $("preview"), status: $("status"),
   browse: $("browseBtn"), remove: $("removeBtn"), file: $("fileInput"),
+  personList: $("personList"), totalNote: $("totalNote"),
   dimension: $("dimensionLabel"),
   tilt: $("tilt"), tiltOut: $("tiltOut"), tiltReset: $("tiltResetBtn"),
   tiltMinus: $("tiltMinusBtn"), tiltPlus: $("tiltPlusBtn"),
@@ -1635,8 +1698,265 @@ var state = {
   appliedTilt: 0,        /* tilt baked into the current working image */
   fileName: "", baseLabel: "",
   faces: [], crop: null, photoType: "single", typeMode: "auto",
-  quantity: 3, generated: false, layout: null, detectToken: 0, loadToken: 0
+  quantity: 3, generated: false, layout: null, detectToken: 0, loadToken: 0,
+  photos: [],          /* one entry per person, in upload order */
+  pendingQuantity: 3, pendingQuantityTouched: false,
+  activeIndex: -1,     /* person being edited; state fields above mirror it */
+  nextPhotoId: 1
 };
+var MAX_TOTAL = 10;    /* sheet capacity, copies across all people */
+var DEFAULT_COPIES = 3;/* every newly added person starts with 3 copies */
+
+function activeEntry() {
+  return (state.activeIndex >= 0 && state.photos[state.activeIndex]) || null;
+}
+function totalCopies() {
+  return state.photos.reduce(function (sum, e) { return sum + e.copies; }, 0);
+}
+function breakdownText() {
+  if (!state.photos.length) return "Total: 0 / " + MAX_TOTAL + ".";
+  return state.photos.map(function (e, i) {
+    return "Person " + (i + 1) + " \u00d7 " + e.copies;
+  }).join(", ") + " \u2014 Total: " + totalCopies() + " / " + MAX_TOTAL + ".";
+}
+function sheetItems() {
+  var items = [];
+  state.photos.forEach(function (e, i) {
+    for (var c = 0; c < e.copies; c++) {
+      items.push({ type: e.photoType, photoIndex: i, personNumber: i + 1 });
+    }
+  });
+  return items;
+}
+/* The editing controls (tilt / crop / type / preview) work on the
+   state fields, which mirror the selected person's entry. Saving and
+   loading that mirror is what keeps each person's own crop, tilt and
+   type intact while switching between people. */
+function saveActive() {
+  var e = activeEntry();
+  if (!e) return;
+  e.original = state.original; e.straightened = state.straightened;
+  e.source = state.source; e.previewBitmap = state.previewBitmap;
+  e.sourceVersion = state.sourceVersion;
+  e.tilt = state.tilt; e.appliedTilt = state.appliedTilt;
+  e.fileName = state.fileName; e.baseLabel = state.baseLabel;
+  e.faces = state.faces; e.crop = state.crop;
+  e.photoType = state.photoType; e.typeMode = state.typeMode;
+}
+function loadEntryToState(e) {
+  state.original = e ? e.original : null;
+  state.straightened = e ? e.straightened : null;
+  state.source = e ? e.source : null;
+  state.previewBitmap = e ? e.previewBitmap : null;
+  state.sourceVersion = e ? e.sourceVersion : 0;
+  state.tilt = e ? e.tilt : 0;
+  state.appliedTilt = e ? e.appliedTilt : 0;
+  state.fileName = e ? e.fileName : "";
+  state.baseLabel = e ? e.baseLabel : "";
+  state.faces = e ? e.faces : [];
+  state.crop = e ? e.crop : null;
+  state.photoType = e ? e.photoType : "single";
+  state.typeMode = e ? e.typeMode : "auto";
+  state.quantity = totalCopies();
+}
+function syncEditingControls() {
+  document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
+    r.checked = r.value === state.typeMode;
+  });
+  els.tilt.value = state.tilt;
+  updateTiltReadout();
+  if (state.crop) syncCropSliders(); else syncSliders();
+}
+function selectPhoto(index) {
+  if (index < 0 || index >= state.photos.length) return;
+  saveActive();
+  state.activeIndex = index;
+  loadEntryToState(activeEntry());
+  syncEditingControls();
+  refreshControls();
+  generate();
+}
+function removePhoto(index) {
+  if (index < 0 || index >= state.photos.length) return;
+  saveActive();
+  var wasActive = index === state.activeIndex;
+  var removed = state.photos.splice(index, 1)[0];
+  removed.detectToken++;
+  if (!state.photos.length) {
+    state.activeIndex = -1;
+    loadEntryToState(null);
+    setProcessing(false); resetTilt();
+    state.generated = false; state.layout = null; state.detectToken++;
+    clearPrintSheet();
+    if (els.printStatus) els.printStatus.textContent = "";
+    setStatus("No photograph loaded. Drop one photo per person (2 or 3 people is fine) or browse to begin.");
+    refreshControls();
+    return;
+  }
+  if (wasActive) state.activeIndex = Math.min(index, state.photos.length - 1);
+  else if (index < state.activeIndex) state.activeIndex--;
+  loadEntryToState(activeEntry());
+  syncEditingControls();
+  refreshControls();
+  generate();
+  setStatus("Removed " + (removed.fileName || "that photo") + ". " + breakdownText() +
+    " Person numbers have been updated.");
+}
+function changeCopies(index, delta) {
+  var e = state.photos[index];
+  if (!e) return;
+  if (delta > 0 && totalCopies() >= MAX_TOTAL) {
+    setStatus("The sheet is full \u2014 Total: " + MAX_TOTAL + " / " + MAX_TOTAL +
+      ". Reduce another person's copies first.", true);
+    return;
+  }
+  var next = clamp(e.copies + delta, 1, MAX_TOTAL);
+  if (next === e.copies) return;
+  e.copies = next;
+  state.quantity = totalCopies();
+  refreshControls();
+  generate();
+  setStatus(breakdownText());
+}
+function makeThumb(source) {
+  try { return downscaled(source, 180).canvas.toDataURL("image/jpeg", 0.82); }
+  catch (err) { return ""; }
+}
+function createEntry(canvas, name, copies) {
+  /* Store only a capped copy: a full-size upload held alongside the
+     working canvases can exhaust phone memory. The label still shows
+     the photo's true dimensions. Each person starts unstraightened,
+     Auto-detect type, centre crop (face detection refines it), and
+     3 copies unless the sheet has less room than that. */
+  var original = capWorking(canvas);
+  var e = {
+    id: state.nextPhotoId++,
+    original: original, straightened: original, source: original,
+    previewBitmap: downscaled(original, PREVIEW_MAX).canvas,
+    sourceVersion: 1, tilt: 0, appliedTilt: 0,
+    fileName: name,
+    baseLabel: name + " \u00b7 " + canvas.width + " \u00d7 " + canvas.height + " px",
+    faces: [], crop: null, photoType: "single", typeMode: "auto",
+    copies: copies, detectToken: 0, cachePrev: null, cacheFull: null,
+    thumbUrl: makeThumb(original)
+  };
+  e.crop = automaticCrop(original.width, original.height, [], "single");
+  return e;
+}
+function indexOfPhotoId(id) {
+  for (var i = 0; i < state.photos.length; i++) {
+    if (state.photos[i].id === id) return i;
+  }
+  return -1;
+}
+function renderPersonList() {
+  var box = els.personList;
+  if (!state.photos.length) {
+    box.innerHTML = "";
+    els.totalNote.textContent = "";
+    return;
+  }
+  els.totalNote.textContent = "People on this sheet \u2014 Total: " + totalCopies() +
+    " / " + MAX_TOTAL + ". Tap a person to edit their crop, tilt and type. " +
+    "Use \u2212 / + to change each person's copies (3 each to start).";
+  var existing = {};
+  Array.prototype.forEach.call(box.children, function (card) {
+    existing[card.dataset.id] = card;
+  });
+  var seen = {};
+  state.photos.forEach(function (e, i) {
+    seen[e.id] = true;
+    var card = existing[e.id];
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "person-card";
+      card.dataset.id = e.id;
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      var img = document.createElement("img");
+      img.className = "person-thumb"; img.alt = "";
+      var meta = document.createElement("div");
+      meta.className = "person-meta";
+      var nameEl = document.createElement("div");
+      nameEl.className = "person-name";
+      var fileEl = document.createElement("div");
+      fileEl.className = "person-file";
+      meta.appendChild(nameEl); meta.appendChild(fileEl);
+      var removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn person-remove";
+      removeBtn.textContent = "\u00d7";
+      var copiesRow = document.createElement("div");
+      copiesRow.className = "copies";
+      var minusBtn = document.createElement("button");
+      minusBtn.type = "button"; minusBtn.className = "btn step-btn";
+      minusBtn.textContent = "\u2212";
+      var out = document.createElement("output");
+      var plusBtn = document.createElement("button");
+      plusBtn.type = "button"; plusBtn.className = "btn step-btn";
+      plusBtn.textContent = "+";
+      copiesRow.appendChild(minusBtn);
+      copiesRow.appendChild(out);
+      copiesRow.appendChild(plusBtn);
+      card.appendChild(img); card.appendChild(meta);
+      card.appendChild(removeBtn); card.appendChild(copiesRow);
+      card._img = img; card._name = nameEl; card._file = fileEl;
+      card._remove = removeBtn; card._minus = minusBtn;
+      card._plus = plusBtn; card._out = out;
+      (function (id) {
+        card.addEventListener("click", function () {
+          var idx = indexOfPhotoId(id);
+          if (idx >= 0) selectPhoto(idx);
+        });
+        card.addEventListener("keydown", function (ev) {
+          if (ev.target !== card) return;
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            var idx = indexOfPhotoId(id);
+            if (idx >= 0) selectPhoto(idx);
+          }
+        });
+        removeBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var idx = indexOfPhotoId(id);
+          if (idx >= 0) removePhoto(idx);
+        });
+        minusBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var idx = indexOfPhotoId(id);
+          if (idx >= 0) changeCopies(idx, -1);
+        });
+        plusBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var idx = indexOfPhotoId(id);
+          if (idx >= 0) changeCopies(idx, 1);
+        });
+      })(e.id);
+    }
+    var selected = i === state.activeIndex;
+    card.classList.toggle("selected", selected);
+    card.setAttribute("aria-label", "Edit Person " + (i + 1) +
+      (selected ? " (selected)" : ""));
+    card._name.textContent = "Person " + (i + 1);
+    card._file.textContent = selected ? "Editing" : e.fileName;
+    card._file.title = e.fileName;
+    if (e.thumbUrl && card._img.getAttribute("src") !== e.thumbUrl) {
+      card._img.src = e.thumbUrl;
+    }
+    card._remove.setAttribute("aria-label", "Remove Person " + (i + 1));
+    card._minus.disabled = e.copies <= 1;
+    card._minus.setAttribute("aria-label",
+      "One fewer copy for Person " + (i + 1));
+    card._plus.disabled = totalCopies() >= MAX_TOTAL;
+    card._plus.setAttribute("aria-label",
+      "One more copy for Person " + (i + 1));
+    card._out.textContent = e.copies + (e.copies === 1 ? " copy" : " copies");
+    box.appendChild(card); /* keeps upload order */
+  });
+  Object.keys(existing).forEach(function (id) {
+    if (!seen[id]) existing[id].remove();
+  });
+}
 
 function setStatus(msg, isError) {
   els.status.textContent = msg;
@@ -1783,50 +2103,69 @@ function rebuildSource() {
   if (!state.straightened) { state.source = null; state.previewBitmap = null; return; }
   state.source = state.straightened;
   state.sourceVersion++;
-  photoCache.key = null; photoCache.canvas = null; photoCache.rotated = null;
+  var e = activeEntry();
+  if (e) { e.cachePrev = null; e.cacheFull = null; }
   state.previewBitmap = downscaled(state.source, PREVIEW_MAX).canvas;
 }
 function setProcessing(on) {
   state.processing = on;
   els.processing.hidden = !on;
 }
-function processPhoto(token, makeStatus) {
-  /* Face detection refines the crop; the sheet already previewed with
-     a centre crop. Position/zoom/quantity changes never re-run this. */
-  var straightened = state.straightened;
+var pendingDetections = 0;
+function processPhoto(entry) {
+  /* Face detection refines this person's crop and type; the sheet
+     already previewed with a centre crop. It runs per person, so
+     adding 2-3 people at once detects each of them, and a result for
+     someone who is not selected updates only their own entry.
+     Position/zoom/copies changes never re-run this. */
+  var token = ++entry.detectToken;
+  var straightened = entry.straightened;
+  pendingDetections++;
   setProcessing(true);
+  function stillCurrent() {
+    return token === entry.detectToken &&
+           entry.straightened === straightened &&
+           state.photos.indexOf(entry) >= 0;
+  }
   detectFaces(straightened).then(function (faces) {
-    if (token !== state.detectToken || state.straightened !== straightened) return;
-    state.faces = faces || [];
+    if (!stillCurrent()) return;
+    entry.faces = faces || [];
+    entry.photoType = entry.typeMode === "single" ? "single"
+      : entry.typeMode === "couple" ? "couple"
+      : (entry.faces.length >= 2 ? "couple" : "single");
+    entry.crop = automaticCrop(entry.source.width, entry.source.height,
+                               entry.faces, entry.photoType);
+    entry.cachePrev = null; entry.cacheFull = null;
+    if (entry === activeEntry()) {
+      loadEntryToState(entry);
+      syncCropSliders();
+    }
+    refreshControls();
+    generate();
     var note;
-    if (state.faces.length >= 2) note = state.faces.length + " faces detected \u2192 couple photo.";
-    else if (state.faces.length === 1) note = "1 face detected \u2192 single-person photo.";
-    else note = "Centre crop used, adjust manually.";
-    applyType();
-    refreshControls();
-    generate();
-    setStatus(makeStatus(note));
+    if (entry.faces.length >= 2) {
+      note = entry.faces.length + " faces detected \u2192 " +
+        TYPES[entry.photoType].label.toLowerCase() + " photo.";
+    } else if (entry.faces.length === 1) {
+      note = "1 face detected \u2192 " +
+        TYPES[entry.photoType].label.toLowerCase() + " photo.";
+    } else {
+      note = "Centre crop used, adjust manually.";
+    }
+    setStatus("Person " + (state.photos.indexOf(entry) + 1) + " \u00b7 " +
+      entry.baseLabel + " \u00b7 " + note + " " + breakdownText() +
+      (entry.capNote ? " " + entry.capNote : ""));
   }).catch(function () {
-    if (token !== state.detectToken || state.straightened !== straightened) return;
+    if (!stillCurrent()) return;
     refreshControls();
     generate();
-    setStatus(makeStatus("Centre crop used, adjust manually."));
+    setStatus("Person " + (state.photos.indexOf(entry) + 1) + " \u00b7 " +
+      entry.baseLabel + " \u00b7 Centre crop used, adjust manually. " +
+      breakdownText() + (entry.capNote ? " " + entry.capNote : ""));
   }).then(function () {
-    if (token === state.detectToken) setProcessing(false);
+    pendingDetections = Math.max(0, pendingDetections - 1);
+    if (!pendingDetections) setProcessing(false);
   });
-}
-function setWorking(straightened, statusWhile, makeStatus) {
-  /* New photo: preview the sheet IMMEDIATELY (centre crop),
-     then refine once face detection lands. Tilt changes do NOT come
-     through here - they keep the user's crop (see applyTilt). */
-  state.straightened = straightened;
-  state.faces = [];
-  rebuildSource();
-  applyType();
-  refreshControls();
-  generate();
-  setStatus(statusWhile);
-  processPhoto(++state.detectToken, makeStatus);
 }
 var tiltTimer = null;
 function updateTiltReadout() { els.tiltOut.textContent = formatTilt(state.tilt); }
@@ -1912,6 +2251,8 @@ function applyTilt() {
   var preserved = preserveCropForTilt(state.appliedTilt, deg,
                                       straightened.width, straightened.height);
   state.detectToken++; /* a detection for the old angle is now stale */
+  var entry = activeEntry();
+  if (entry) entry.detectToken++;
   state.straightened = straightened;
   state.appliedTilt = deg;
   rebuildSource();
@@ -1923,9 +2264,10 @@ function applyTilt() {
     state.faces = [];
     applyType();
   }
+  if (entry) entry.thumbUrl = makeThumb(state.source);
   refreshControls();
   generate();
-  setProcessing(false);
+  if (!pendingDetections) setProcessing(false);
   setStatus(deg
     ? "Tilt corrected by " + formatTilt(deg) + " (" +
       (deg > 0 ? "clockwise" : "counter-clockwise") +
@@ -1937,49 +2279,115 @@ function onTiltInput() {
   updateTiltReadout();
   if (!state.original) return;
   state.detectToken++; /* a detection for the old angle is now stale */
+  var entry = activeEntry();
+  if (entry) entry.detectToken++;
   if (tiltTimer) clearTimeout(tiltTimer);
   tiltTimer = setTimeout(applyTilt, 250); /* debounce while dragging */
 }
-function acceptCanvas(canvas, name) {
-  /* Store only a capped copy: a 4160 × 3123 upload held at full size
-     alongside the working canvases can exhaust phone memory
-     and make later canvas work silently fail. The label still shows
-     the photo's true dimensions. */
-  state.original = capWorking(canvas);
-  resetTilt(); /* a new photo starts unstraightened */
-  state.fileName = name;
-  var label = name + " · " + canvas.width + " × " + canvas.height + " px";
-  state.baseLabel = label;
-  setWorking(state.original,
-    label + " · detecting face…",
-    function (note) { return label + " · " + note; });
+function acceptCanvas(canvas, name, copies) {
+  /* Add one already-decoded photo as a new person (3 copies by
+     default, capped by the room left on the sheet) and select them. */
+  var remaining = MAX_TOTAL - totalCopies();
+  if (remaining <= 0) {
+    setStatus("The sheet is full \u2014 Total: " + MAX_TOTAL + " / " + MAX_TOTAL +
+      ". Reduce someone's copies or remove a person before adding another photo.", true);
+    return -1;
+  }
+  saveActive();
+  var entry = createEntry(canvas, name || "photo",
+    copies == null ? Math.min(DEFAULT_COPIES, remaining)
+                   : clamp(copies, 1, remaining));
+  state.photos.push(entry);
+  processPhoto(entry);
+  selectPhoto(state.photos.length - 1);
+  return state.photos.length - 1;
+}
+function isSupportedFile(file) {
+  var ext = ((file.name || "").split(".").pop() || "").toLowerCase();
+  return ["jpg", "jpeg", "png", "bmp", "webp", "tif", "tiff"].indexOf(ext) >= 0 ||
+         /^image\//.test(file.type || "");
+}
+function isTiffFile(file) {
+  var ext = ((file.name || "").split(".").pop() || "").toLowerCase();
+  return ext === "tif" || ext === "tiff" || file.type === "image/tiff";
+}
+async function handleFiles(fileList) {
+  /* Add every chosen photo as its own person, in the order chosen.
+     Each new person gets 3 copies; if the sheet (10 total) has less
+     room than that, they get what fits and the status line says so
+     plainly, so copies can be reduced elsewhere to give them more. */
+  var files = Array.prototype.slice.call(fileList || []);
+  if (!files.length) return;
+  saveActive();
+  if (totalCopies() >= MAX_TOTAL) {
+    setStatus("The sheet is full \u2014 Total: " + MAX_TOTAL + " / " + MAX_TOTAL +
+      ". Reduce someone's copies or remove a person before adding another photo.", true);
+    return;
+  }
+  var token = ++state.loadToken;
+  var added = [], warnings = [], failed = [];
+  setProcessing(true);
+  for (var i = 0; i < files.length; i++) {
+    if (token !== state.loadToken) break; /* superseded */
+    var file = files[i];
+    var name = file.name || "photo";
+    if (!isSupportedFile(file)) { failed.push(name); continue; }
+    var remaining = MAX_TOTAL - totalCopies();
+    if (remaining <= 0) {
+      warnings.push(name + " was not added: the sheet already holds " +
+        MAX_TOTAL + " photos. Reduce someone's copies, then add it again.");
+      break;
+    }
+    var copies = Math.min(DEFAULT_COPIES, remaining);
+    if (!state.photos.length && !added.length && files.length === 1 &&
+        state.pendingQuantityTouched) {
+      copies = Math.min(state.pendingQuantity, remaining);
+    }
+    if (copies < DEFAULT_COPIES) {
+      warnings.push(name + " starts with " + copies +
+        (copies === 1 ? " copy" : " copies") + " because the sheet holds " +
+        MAX_TOTAL + " in total \u2014 reduce another person to give them more.");
+    }
+    setStatus("Processing\u2026 opening " + name + "\u2026");
+    var canvas;
+    try {
+      canvas = await (isTiffFile(file) ? loadTiff(file) : loadBlobAsImage(file));
+    } catch (err) {
+      failed.push(name);
+      continue;
+    }
+    if (token !== state.loadToken) break;
+    var entry = createEntry(canvas, name, copies);
+    if (copies < DEFAULT_COPIES && files.length > 1 || copies < DEFAULT_COPIES && state.photos.length) {
+      entry.capNote = name + " starts with " + copies +
+        (copies === 1 ? " copy" : " copies") + " because the sheet holds " +
+        MAX_TOTAL + " in total \u2014 reduce another person to give them more.";
+    }
+    state.photos.push(entry);
+    added.push(state.photos.length - 1);
+    processPhoto(entry); /* refines this person's crop/type when ready */
+  }
+  if (added.length) {
+    state.pendingQuantityTouched = false;
+    selectPhoto(added[0]);
+  }
+  else refreshControls();
+  if (!pendingDetections) setProcessing(false);
+  var parts = [];
+  if (added.length) {
+    parts.push("Added " + added.length +
+      (added.length === 1 ? " photo" : " photos") + ". " + breakdownText() +
+      " Tap a person to edit their crop; use \u2212 / + to change copies.");
+  }
+  if (failed.length) {
+    parts.push("Could not open: " + failed.join(", ") +
+      ". Supported: JPG, PNG, BMP, WebP or TIFF.");
+  }
+  parts = parts.concat(warnings);
+  if (parts.length) setStatus(parts.join(" "), !added.length);
 }
 function handleFile(file) {
-  if (!file) return;
-  var name = file.name || "photo";
-  var ext = (name.split(".").pop() || "").toLowerCase();
-  var ok = ["jpg", "jpeg", "png", "bmp", "webp", "tif", "tiff"].indexOf(ext) >= 0 ||
-           /^image\//.test(file.type || "");
-  if (!ok) { setStatus("That file is not a supported image (JPG, PNG, BMP, WebP or TIFF).", true); return; }
-  /* A new photo starts from Auto-detect again. */
-  state.typeMode = "auto";
-  document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
-    r.checked = r.value === "auto";
-  });
-  var token = ++state.loadToken;
-  setStatus("Processing… opening " + name + "…");
-  setProcessing(true);
-  var promise = (ext === "tif" || ext === "tiff" || file.type === "image/tiff")
-    ? loadTiff(file) : loadBlobAsImage(file);
-  promise.then(function (canvas) {
-      if (token !== state.loadToken) return; /* superseded / removed */
-      acceptCanvas(canvas, name);
-    })
-    .catch(function () {
-      if (token !== state.loadToken) return;
-      setProcessing(false);
-      setStatus("Could not open " + name + ". Try a JPG or PNG copy of the photo.", true);
-    });
+  if (file) return handleFiles([file]);
 }
 /* ---------- type / crop / quantity ---------- */
 function applyType() {
@@ -2014,10 +2422,10 @@ function schedulePreview() {
   });
 }
 function scheduleSheet() {
-  if (sheetRaf || !state.source) return;
+  if (sheetRaf || !state.photos.length) return;
   sheetRaf = requestAnimationFrame(function () {
     sheetRaf = 0;
-    if (state.source && state.crop) generate();
+    if (state.photos.length) generate();
   });
 }
 function syncCropSliders() {
@@ -2046,81 +2454,93 @@ function setCropFromDrag(offsetX, offsetY, zoom) {
 }
 
 /* ---------- photo + sheet rendering ---------- */
-var photoCache = { key: null, canvas: null, rotated: null };
-var layoutCache = { key: null, layout: null };
+var rotatedCache = (typeof WeakMap !== "undefined") ? new WeakMap() : null;
 function currentLayout() {
-  var key = state.photoType + ":" + state.quantity;
-  if (layoutCache.key !== key) {
-    layoutCache = { key: key, layout: computeLayout(state.photoType, state.quantity) };
-  }
-  return layoutCache.layout;
+  if (state.photos.length) return computeLayoutForItems(sheetItems());
+  return computeLayout(state.photoType, state.quantity || DEFAULT_COPIES);
 }
-function renderPhoto(full) {
-  /* Cropped photo tile, cached by crop rect + source version. Preview
-     crops from the downscaled bitmap; export crops from full working
-     resolution. Position changes only redraw placements from here. */
-  var t = TYPES[state.photoType];
-  var rect = cropRect(state.crop, state.source.width, state.source.height, state.photoType);
-  var key = [state.sourceVersion, state.photoType, rect.left, rect.top,
-             rect.right, rect.bottom, full ? "full" : "prev"].join("|");
-  if (photoCache.key === key && photoCache.canvas) return photoCache.canvas;
-  var src = full ? state.source : (state.previewBitmap || state.source);
-  var sx = src.width / state.source.width, sy = src.height / state.source.height;
+function renderPhotoFor(entry, full) {
+  /* One person's cropped tile, cached on their entry by crop rect +
+     source version. Preview crops from the downscaled bitmap; export
+     crops from full working resolution. */
+  if (entry === activeEntry()) saveActive();
+  var t = TYPES[entry.photoType];
+  var rect = cropRect(entry.crop, entry.source.width, entry.source.height,
+                      entry.photoType);
+  var key = [entry.sourceVersion, entry.photoType, rect.left, rect.top,
+             rect.right, rect.bottom].join("|");
+  var slot = full ? "cacheFull" : "cachePrev";
+  if (entry[slot] && entry[slot].key === key) return entry[slot].canvas;
+  var src = full ? entry.source : (entry.previewBitmap || entry.source);
+  var sx = src.width / entry.source.width, sy = src.height / entry.source.height;
   var c = makeCanvas(t.wPx, t.hPx), ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(src, rect.left * sx, rect.top * sy,
                 (rect.right - rect.left) * sx, (rect.bottom - rect.top) * sy,
                 0, 0, t.wPx, t.hPx);
-  photoCache = { key: key, canvas: c, rotated: null };
+  entry[slot] = { key: key, canvas: c };
   return c;
+}
+function renderPhoto(full) {
+  var entry = activeEntry();
+  if (!entry) return makeCanvas(TYPES[state.photoType].wPx, TYPES[state.photoType].hPx);
+  return renderPhotoFor(entry, full);
 }
 function rotatedPhoto(photo, rotated) {
   if (!rotated) return photo;
-  if (photoCache.canvas === photo && photoCache.rotated) return photoCache.rotated;
+  if (rotatedCache && rotatedCache.has(photo)) return rotatedCache.get(photo);
   /* Exactly 90 degrees CLOCKWISE: top edge of the photo ends up on the right. */
   var c = makeCanvas(photo.height, photo.width), ctx = c.getContext("2d");
   ctx.translate(c.width, 0);
   ctx.rotate(Math.PI / 2);
   ctx.drawImage(photo, 0, 0);
-  if (photoCache.canvas === photo) photoCache.rotated = c;
+  if (rotatedCache) rotatedCache.set(photo, c);
   return c;
+}
+function tileForPlacement(photo, placement) {
+  /* photo is one tile, or an array of tiles indexed by person. */
+  if (Array.isArray(photo)) return photo[placement.photoIndex || 0] || photo[0];
+  return photo;
 }
 function drawSheetTo(ctx, photo, layout, guides, scale) {
   ctx.save();
   ctx.scale(scale, scale);
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  layout.placements.forEach(function (p) {
-    ctx.drawImage(rotatedPhoto(photo, p.rotated), p.x, p.y);
+  layout.placements.forEach(function (pl) {
+    ctx.drawImage(rotatedPhoto(tileForPlacement(photo, pl), pl.rotated), pl.x, pl.y);
   });
   if (guides) {
     ctx.strokeStyle = "rgb(190,190,190)";
     ctx.lineWidth = 1;
-    layout.placements.forEach(function (p) {
-      ctx.strokeRect(p.x - 0.5, p.y - 0.5, p.width + 1, p.height + 1);
+    layout.placements.forEach(function (pl) {
+      ctx.strokeRect(pl.x - 0.5, pl.y - 0.5, pl.width + 1, pl.height + 1);
     });
   }
   ctx.restore();
 }
 function renderFullSheet(photo) {
-  /* Full 1200x1800 sheet, rendered only on export. */
+  /* Full 1200x1800 sheet, rendered only on export/print. With no
+     argument it builds every person's full-resolution tile. */
+  var tiles = photo || state.photos.map(function (e) {
+    return renderPhotoFor(e, true);
+  });
   var c = makeCanvas(CANVAS_W, CANVAS_H);
-  drawSheetTo(c.getContext("2d"), photo || renderPhoto(true),
+  drawSheetTo(c.getContext("2d"), tiles,
               state.layout || currentLayout(), els.guides.checked, 1);
   return c;
 }
 function updateSheetVisibility() {
-  var showSheet = state.generated && !!state.source;
+  var showSheet = state.generated && state.photos.length > 0;
   els.sheet.hidden = !showSheet;
   if (!showSheet) {
-    /* Never leave a previous photo's sheet on the canvas: a stale
-       bitmap beside "Load a photograph to begin." is exactly the
-       confusing state this guards against. */
+    /* Never leave a previous sheet on the canvas beside the
+       placeholder. */
     els.sheet.getContext("2d").clearRect(0, 0, els.sheet.width, els.sheet.height);
   }
   els.sheetPlaceholder.hidden = showSheet;
-  els.sheetPlaceholder.textContent = state.source
+  els.sheetPlaceholder.textContent = state.photos.length
     ? "Generate a sheet to preview it here." : "Load a photograph to begin.";
   els.exportJpeg.disabled = !showSheet;
   els.exportPsd.disabled = !showSheet;
@@ -2128,14 +2548,18 @@ function updateSheetVisibility() {
   els.printDirect.disabled = !showSheet;
 }
 function generate() {
-  if (!state.source || !state.crop) return;
+  if (!state.photos.length) return;
+  saveActive();
+  state.quantity = totalCopies();
   state.layout = currentLayout();
-  drawSheetTo(els.sheet.getContext("2d"), renderPhoto(false),
+  var tiles = state.photos.map(function (e) { return renderPhotoFor(e, false); });
+  drawSheetTo(els.sheet.getContext("2d"), tiles,
               state.layout, els.guides.checked, SHEET_PREVIEW_SCALE);
   state.generated = true;
   updateSheetVisibility();
+  renderPersonList();
 }
-function regenerateIfNeeded() { if (state.generated && state.source) generate(); }
+function regenerateIfNeeded() { if (state.generated && state.photos.length) generate(); }
 
 /* ---------- original-photo preview with crop overlay ---------- */
 var previewGeom = null;
@@ -2183,29 +2607,67 @@ function drawPreview() {
 
 /* ---------- controls refresh ---------- */
 function refreshControls() {
-  var has = !!state.source;
+  saveActive();
+  state.quantity = totalCopies();
+  var entry = activeEntry();
+  var has = !!entry && !!state.source;
+  var people = state.photos.length;
   els.drop.classList.toggle("has-photo", has);
+  els.browse.textContent = people ? "Add photo\u2026" : "Browse\u2026";
+  els.remove.textContent = people > 1 ? "Remove selected" : "Remove";
   els.remove.disabled = !has;
   els.generate.disabled = !has;
   els.resetCrop.disabled = !has;
   [els.zoom, els.moveX, els.moveY, els.tilt, els.tiltReset,
-   els.tiltMinus, els.tiltPlus].forEach(function (s) { s.disabled = !has; });
+   els.tiltMinus, els.tiltPlus].forEach(function (sl) { sl.disabled = !has; });
+  document.querySelectorAll('input[name="ptype"]').forEach(function (r) {
+    r.disabled = !has;
+  });
+  /* The 3/6/9/10 selector is the single-person shortcut and stays in
+     sync with that person's copies. With several people it is
+     disabled: each person's \u2212 / + stepper sets their copies. */
+  els.qtyGroup.querySelectorAll("button").forEach(function (b) {
+    b.disabled = people > 1;
+    b.setAttribute("aria-pressed",
+      (people === 1 && entry && parseInt(b.dataset.qty, 10) === entry.copies) ||
+      (people === 0 && parseInt(b.dataset.qty, 10) === state.pendingQuantity)
+        ? "true" : "false");
+  });
   updateSheetVisibility();
   var t = TYPES[state.photoType];
-  els.dimension.textContent = t.label + ": " + t.wMm + " × " + t.hMm + " mm (" +
-    t.wPx + " × " + t.hPx + " px @ 300 DPI)" +
-    (state.typeMode === "auto" ? " — auto-detected" : "");
-  var layout = computeLayout(state.photoType, state.quantity);
-  var rowsText = layout.rows.join(" / ");
-  var gapNote = (layout.gapX === 59 && layout.gapY === 59)
-    ? " 5 mm gap between photos for cutting each border."
-    : " 5 mm side gap; smaller row gap so all 10 fit at full photo size.";
-  els.layoutNote.textContent = (state.photoType === "couple"
-    ? state.quantity + " layout: rows of " + rowsText +
-      " — every couple photo rotated 90° clockwise on the sheet."
-    : state.quantity === 10
-    ? state.quantity + " layout: rows of " + rowsText + " — photos 7–10 rotated 90° clockwise."
-    : state.quantity + " layout: rows of " + rowsText + ".") + gapNote;
+  els.dimension.textContent = has
+    ? (people > 1 ? "Person " + (state.activeIndex + 1) + " \u2014 " : "") +
+      t.label + ": " + t.wMm + " \u00d7 " + t.hMm + " mm (" +
+      t.wPx + " \u00d7 " + t.hPx + " px @ 300 DPI)" +
+      (state.typeMode === "auto" ? " \u2014 auto-detected" : "")
+    : "";
+  if (!people) {
+    els.layoutNote.textContent = "Each person starts with 3 copies. " +
+      "Add 2 or 3 people and they share one sheet (10 photos in total); " +
+      "change each person's copies with \u2212 / +.";
+  } else {
+    var layout = currentLayout();
+    var rowsText = layout.rows.join(" / ");
+    var gapNote = (layout.gapX === 59 && layout.gapY === 59)
+      ? " 5 mm gap between photos for cutting each border."
+      : " 5 mm side gap; smaller row gap so all 10 fit at full photo size.";
+    var rotationNotes = [];
+    if (layout.placements.some(function (pl) { return pl.type === "couple"; })) {
+      rotationNotes.push("couple photos rotated 90\u00b0 clockwise on the sheet");
+    }
+    if (layout.total === 10 && layout.placements.some(function (pl) {
+          return pl.type === "single" && pl.index >= 7;
+        })) {
+      rotationNotes.push("single photos in positions 7\u201310 rotated 90\u00b0 clockwise");
+    }
+    els.layoutNote.textContent = layout.total + " on the sheet: rows of " +
+      rowsText + (rotationNotes.length ? " \u2014 " + rotationNotes.join("; ") + "." : ".") +
+      gapNote +
+      (people > 1
+        ? " The 3/6/9/10 buttons are for one person; use \u2212 / + on each person here."
+        : "");
+  }
+  renderPersonList();
   schedulePreview();
 }
 
@@ -2296,18 +2758,24 @@ function buildPsdLayers(photo, layout, guides) {
                { id: 1, plane: solidPlane(255), cacheKey: "solid-255" },
                { id: 2, plane: solidPlane(255), cacheKey: "solid-255" }]
   }];
-  layout.placements.forEach(function (p) {
-    var img = rotatedPhoto(photo, p.rotated);
+  var personCount = {};
+  layout.placements.forEach(function (pl) { personCount[pl.photoIndex || 0] = true; });
+  var multi = Object.keys(personCount).length > 1;
+  layout.placements.forEach(function (pl) {
+    var img = rotatedPhoto(tileForPlacement(photo, pl), pl.rotated);
     var channels = canvasPlanes(img, false);
-    /* Every placement is the same tile (or its rotation), so identical
-       channels are compressed once per export and the encoded bytes
-       reused; each layer still carries its own copy in the file. */
+    /* Copies of the same person share a tile, so identical channels
+       are compressed once per export and the encoded bytes reused;
+       each layer still carries its own copy in the file. */
     channels.forEach(function (ch) {
-      ch.cacheKey = (p.rotated ? "photo-rotated:" : "photo:") + ch.id;
+      ch.cacheKey = "person" + (pl.photoIndex || 0) +
+        (pl.rotated ? "-rotated:" : ":") + ch.id;
     });
     layers.push({
-      name: "Photo " + p.index + (p.rotated ? " (rotated 90 CW)" : ""),
-      left: p.x, top: p.y, width: img.width, height: img.height,
+      name: (multi
+        ? "Person " + pl.personNumber + " - Photo " + pl.index
+        : "Photo " + pl.index) + (pl.rotated ? " (rotated 90 CW)" : ""),
+      left: pl.x, top: pl.y, width: img.width, height: img.height,
       channels: channels
     });
   });
@@ -2315,8 +2783,8 @@ function buildPsdLayers(photo, layout, guides) {
     var g = makeCanvas(CANVAS_W, CANVAS_H), gctx = g.getContext("2d");
     gctx.strokeStyle = "rgb(190,190,190)";
     gctx.lineWidth = 1;
-    layout.placements.forEach(function (p) {
-      gctx.strokeRect(p.x - 0.5, p.y - 0.5, p.width + 1, p.height + 1);
+    layout.placements.forEach(function (pl) {
+      gctx.strokeRect(pl.x - 0.5, pl.y - 0.5, pl.width + 1, pl.height + 1);
     });
     var guideChannels = canvasPlanes(g, true);
     guideChannels.forEach(function (ch) {
@@ -2541,8 +3009,11 @@ function download(blob, filename) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
 }
 function exportStem() {
+  if (state.photos.length > 1) {
+    return "passport_photos_sheet_" + totalCopies();
+  }
   var stem = (state.fileName || "passport").replace(/\.[^.]+$/, "") || "passport";
-  return stem + "_sheet_" + state.quantity;
+  return stem + "_sheet_" + totalCopies();
 }
 els.exportJpeg.addEventListener("click", function () {
   if (!state.generated) return;
@@ -2561,10 +3032,11 @@ els.exportPsd.addEventListener("click", function () {
   setStatus("Building layered PSD…");
   setTimeout(async function () {
     try {
-      var photo = renderPhoto(true);
-      var bytes = await buildPsdBytesAsync(photo, state.layout, els.guides.checked, renderFullSheet(photo));
+      saveActive();
+      var tiles = state.photos.map(function (e) { return renderPhotoFor(e, true); });
+      var bytes = await buildPsdBytesAsync(tiles, state.layout, els.guides.checked, renderFullSheet(tiles));
       download(new Blob([bytes], { type: "image/vnd.adobe.photoshop" }), exportStem() + ".psd");
-      var layers = state.quantity + 1 + (els.guides.checked ? 1 : 0);
+      var layers = state.layout.placements.length + 1 + (els.guides.checked ? 1 : 0);
       setStatus("Saved PSD: " + exportStem() + ".psd (" + layers + " layers, 1200 × 1800 px, 300 DPI, " +
         formatFileSize(bytes.length) + ").");
     } catch (e) {
@@ -2612,7 +3084,7 @@ window.addEventListener("afterprint", function () {
 window.addEventListener("beforeprint", function () {
   printStarted = true;
   /* Browser-menu printing (Ctrl/Cmd+P) gets the same sheet-only page. */
-  if (!printSheetReady && state.generated && state.source) {
+  if (!printSheetReady && state.generated && state.photos.length) {
     els.printImg.src = renderFullSheet().toDataURL("image/jpeg", 0.96);
     printSheetReady = true;
   }
@@ -2707,7 +3179,7 @@ function deliverPrintPdf(reason) {
 var PRINT_PDF_REASON = "This PDF page is exactly 4 × 6 inch, so the " +
   "print dialog should select 4 × 6 paper instead of A4.";
 els.printSheet.addEventListener("click", function () {
-  if (!state.generated || !state.source) return;
+  if (!state.generated || !state.photos.length) return;
   els.printSheet.disabled = true;
   try {
     deliverPrintPdf(isEmbeddedView()
@@ -2715,12 +3187,12 @@ els.printSheet.addEventListener("click", function () {
         "open here. " + PRINT_PDF_REASON
       : PRINT_PDF_REASON);
   } finally {
-    var ready = !!(state.generated && state.source);
+    var ready = !!(state.generated && state.photos.length);
     els.printSheet.disabled = !ready;
   }
 });
 els.printDirect.addEventListener("click", function () {
-  if (!state.generated || !state.source) return;
+  if (!state.generated || !state.photos.length) return;
   if (isEmbeddedView()) {
     /* Inside Muse the browser print dialog is blocked silently, so
        deliver the same 4 x 6 PDF as Print sheet instead of claiming
@@ -2750,7 +3222,7 @@ els.printDirect.addEventListener("click", function () {
       "available. If 4 × 6 is not offered there, use Print sheet instead.");
     try { window.print(); } catch (e) { /* handled by the check below */ }
     setTimeout(function () {
-      if (!printStarted && state.generated && state.source) {
+      if (!printStarted && state.generated && state.photos.length) {
         deliverPrintPdf("The browser print dialog did not open, so " +
           "here is the print file instead. " + PRINT_PDF_REASON);
       }
@@ -2762,31 +3234,29 @@ els.printDirect.addEventListener("click", function () {
   if (img.complete && img.naturalWidth) go();
 });
 /* ---------- wiring ---------- */
-els.browse.addEventListener("click", function () { els.file.click(); });
+els.browse.addEventListener("click", function () {
+  if (totalCopies() >= MAX_TOTAL) {
+    setStatus("The sheet is full \u2014 Total: " + MAX_TOTAL + " / " + MAX_TOTAL +
+      ". Reduce someone's copies or remove a person before adding another photo.", true);
+    return;
+  }
+  els.file.click();
+});
 els.file.addEventListener("change", function () {
-  handleFile(els.file.files && els.file.files[0]);
+  handleFiles(els.file.files);
   els.file.value = "";
 });
 els.remove.addEventListener("click", function () {
-  state.loadToken++; /* a file still loading must not resurrect */
-  state.original = null; state.straightened = null;
-  state.source = null; state.previewBitmap = null;
-  setProcessing(false); resetTilt();
-  state.fileName = ""; state.baseLabel = "";
-  state.faces = []; state.crop = null;
-  state.generated = false; state.layout = null; state.detectToken++;
-  clearPrintSheet();
-  if (els.printStatus) els.printStatus.textContent = "";
-  setStatus("No photograph loaded. Drop a photo or browse to begin.");
-  refreshControls(); /* hides + clears the sheet, shows the placeholder */
+  if (state.activeIndex >= 0) removePhoto(state.activeIndex);
 });
 document.querySelectorAll('input[name="ptype"]').forEach(function (radio) {
   radio.addEventListener("change", function () {
     if (!radio.checked) return;
+    if (!activeEntry()) return;
     state.typeMode = radio.value;
-    if (state.source) { applyType(); }
+    applyType();
     refreshControls();
-    if (state.source) generate();
+    generate();
   });
 });
 [els.zoom, els.moveX, els.moveY].forEach(function (s) {
@@ -2813,20 +3283,30 @@ els.resetCrop.addEventListener("click", function () {
 });
 els.qtyGroup.addEventListener("click", function (e) {
   var btn = e.target.closest("button[data-qty]");
-  if (!btn) return;
-  state.quantity = parseInt(btn.dataset.qty, 10);
-  els.qtyGroup.querySelectorAll("button").forEach(function (b) {
-    b.setAttribute("aria-pressed", b === btn ? "true" : "false");
-  });
+  if (!btn || btn.disabled) return;
+  var entry = activeEntry();
+  if (state.photos.length > 1) return;
+  if (!entry) {
+    state.pendingQuantity = parseInt(btn.dataset.qty, 10);
+    state.pendingQuantityTouched = true;
+    refreshControls();
+    setStatus("The first photo will start with " + state.pendingQuantity +
+      " copies. Adding several people at once starts each person with 3 copies.");
+    return;
+  }
+  entry.copies = parseInt(btn.dataset.qty, 10);
   refreshControls();
-  if (state.source) generate();
+  generate();
+  setStatus(breakdownText());
 });
-els.guides.addEventListener("change", function () { if (state.source) generate(); });
+els.guides.addEventListener("change", function () {
+  if (state.photos.length) generate();
+});
 els.generate.addEventListener("click", function () {
   generate();
   if (state.generated) {
-    setStatus("Print sheet generated: " + state.quantity + " × " + TYPES[state.photoType].label.toLowerCase() +
-      " photo" + (state.quantity > 1 ? "s" : "") + " on 4 × 6 inch @ 300 DPI. Export JPEG or PSD below the preview.");
+    setStatus("Print sheet generated: " + breakdownText() +
+      " On 4 \u00d7 6 inch @ 300 DPI. Print or export JPEG/PSD below the preview.");
   }
 });
 
@@ -2846,14 +3326,19 @@ els.generate.addEventListener("click", function () {
 });
 document.addEventListener("drop", function (e) {
   var files = e.dataTransfer && e.dataTransfer.files;
-  if (files && files.length) handleFile(files[0]);
+  if (files && files.length) handleFiles(files);
 });
 document.addEventListener("paste", function (e) {
   var items = e.clipboardData && e.clipboardData.items;
   if (!items) return;
+  var files = [];
   for (var i = 0; i < items.length; i++) {
-    if (/^image\//.test(items[i].type)) { handleFile(items[i].getAsFile()); break; }
+    if (/^image\//.test(items[i].type)) {
+      var f = items[i].getAsFile();
+      if (f) files.push(f);
+    }
   }
+  if (files.length) handleFiles(files);
 });
 
 /* Drag to pan, wheel / pinch to zoom on the preview */
@@ -2906,12 +3391,19 @@ window.addEventListener("resize", schedulePreview, { passive: true });
 
 /* Hooks for verification (layout maths, rotation, PSD/JPEG builders). */
 window.PPSM = {
-  computeLayout: computeLayout, automaticCrop: automaticCrop, cropRect: cropRect,
+  computeLayout: computeLayout, computeLayoutForItems: computeLayoutForItems,
+  automaticCrop: automaticCrop, cropRect: cropRect,
   rotatedPhoto: rotatedPhoto, rotateImage: rotateImage, applyTilt: applyTilt,
   preserveCropForTilt: preserveCropForTilt,
   formatTilt: formatTilt, buildPsdBytes: buildPsdBytes,
-  buildPsdBytesAsync: buildPsdBytesAsync, patchJpegDpi: patchJpegDpi,
-  renderPhoto: renderPhoto, renderFullSheet: renderFullSheet, generate: generate,
+  buildPsdBytesAsync: buildPsdBytesAsync, buildPsdLayers: buildPsdLayers,
+  patchJpegDpi: patchJpegDpi,
+  renderPhoto: renderPhoto, renderPhotoFor: renderPhotoFor,
+  renderFullSheet: renderFullSheet, generate: generate,
+  acceptCanvas: acceptCanvas, handleFiles: handleFiles,
+  selectPhoto: selectPhoto, removePhoto: removePhoto,
+  changeCopies: changeCopies, totalCopies: totalCopies,
+  sheetItems: sheetItems, breakdownText: breakdownText,
   buildPrintPdfBytes: buildPrintPdfBytes, deliverPrintPdf: deliverPrintPdf,
   isEmbeddedView: isEmbeddedView,
   state: state, TYPES: TYPES

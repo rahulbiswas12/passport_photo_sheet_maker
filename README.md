@@ -30,6 +30,7 @@ That's it. The whole thing runs on your phone or computer — nothing is uploade
 - 👤 **Single photo** — exact 25 × 35 mm, the standard passport size
 - 👫 **Couple photo** — exact 35 × 25 mm with both faces in frame, placed sideways on the sheet so 3 fit in one row at full size
 - 🔢 **3 / 6 / 9 / 10 copies** per sheet, with a 5 mm gap between photos so each one is easy to cut out cleanly
+- 👨‍👩‍👧 **Multiple people on one sheet** — upload 2–3 separate photos together, each person starts with 3 copies and you can change each count with − / + (up to 10 photos total)
 - 🎯 **Automatic face framing** with full manual control — drag, zoom, sliders, and a straighten/tilt adjustment (−15° to +15°) that keeps your crop position
 - 🖨️ **One-click printing** at exact 4 × 6 inch size, plus light cut guides if you want them
 - 🖼️ **High-quality JPEG** export at 300 DPI, ready for any photo printer or print shop
