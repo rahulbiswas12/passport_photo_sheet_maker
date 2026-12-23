@@ -154,6 +154,9 @@
   .person-thumb{width:54px;height:72px;object-fit:cover;border-radius:10px;background:var(--preview-bg);display:block;box-shadow:0 2px 6px rgba(15,23,42,.18)}
   .person-meta{min-width:0}
   .person-name{font-weight:650;font-size:14.5px}
+  .person-state{font-size:12.5px;color:var(--muted);line-height:1.3}
+  .person-state.failed{color:var(--danger)}
+  .person-state[hidden]{display:none}
   .person-remove{padding:4px 9px;min-height:36px;align-self:start}
   .copies{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
   .copies output{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
@@ -286,7 +289,19 @@
   .spacing-head output{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
   .adjust-block input[type="range"]{height:44px}
   .more-block{margin-top:16px}
-  .border-check{padding:4px 8px 10px}
+  /* Cutout.pro key: one compact paste field on the border row */
+  .border-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .border-check{padding:4px 8px;flex:0 1 auto;min-width:0}
+  .key-row{display:flex;align-items:center;gap:10px;flex:1 1 300px;min-width:0}
+  .cutout-key{
+    flex:1 1 120px;min-width:0;min-height:40px;padding:8px 13px;
+    background:var(--control);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--inset-shadow);color:var(--ink);
+  }
+  .cutout-key::placeholder{color:var(--muted)}
+  .cutout-key:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .bg-check{padding:4px 8px;flex:none;white-space:nowrap}
+  .bg-status{margin:0 0 10px}
   .adjust-reset{width:100%;margin-top:8px}
   /* sheet */
   .sheet-box{
@@ -355,7 +370,8 @@
               max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))
               max(12px,env(safe-area-inset-left,0px));
     }
-    button,input,select{font-size:16px}
+    button,input,select,textarea{font-size:16px}
+    .cutout-key{min-height:44px;flex-basis:150px}
     .wrap{grid-template-columns:minmax(0,1fr);gap:14px}
     .sheet-panel{position:static}
     .panel{padding:18px 16px;border-radius:24px;min-width:0;max-width:100%}
@@ -417,12 +433,25 @@
 <body>
 <main class="wrap">
   <section class="panel" aria-label="Photo and controls">
-    <p class="spec"><strong>4 × 6 inch</strong> · 300 DPI</p>
+    <p class="spec"><strong>4 × 6 inch</strong> · 300 DPI · Version 3</p>
 
-    <label class="check border-check" for="photoBorder">
-      <input type="checkbox" id="photoBorder" checked />
-      <span>Border around each photo (4 px black)</span>
-    </label>
+    <div class="border-row">
+      <label class="check border-check" for="photoBorder">
+        <input type="checkbox" id="photoBorder" checked />
+        <span>Border around each photo (4 px black)</span>
+      </label>
+      <div class="key-row">
+        <input type="password" class="cutout-key" id="cutoutKey"
+               placeholder="Paste Cutout.pro API key"
+               autocomplete="off" autocapitalize="off" spellcheck="false"
+               aria-label="Cutout.pro API key" />
+        <label class="check bg-check" for="removeBackground">
+          <input type="checkbox" id="removeBackground" checked />
+          <span>Remove background</span>
+        </label>
+      </div>
+    </div>
+    <p class="status bg-status" id="bgStatus" role="status" aria-live="polite"></p>
 
     <div class="drop" id="drop">
       <canvas id="preview" aria-label="Original photograph with crop outline. Drag to move the crop, scroll or pinch to zoom."></canvas>
@@ -1724,7 +1753,12 @@ X.B(E,Y);return E}return J}())
    Ported 1:1 from the Python desktop app: constants, layout engine,
    automatic crop maths and the dependency-free PSD writer
    (classic RLE/PackBits, for very old Photoshop compatibility).
-   Everything runs locally; photos never leave the device.
+   Everything runs locally, except the Version 3 background change:
+   with the user's own Cutout.pro API key saved (bring-your-own-key;
+   no key is in this file) each uploaded photo is sent to
+   Cutout.pro automatically, and the transparent cut-out it returns
+   is composited here on the chosen colour, preserving the
+   original face pixels.
    ================================================================ */
 var DPI = 300, CANVAS_W = 1200, CANVAS_H = 1800;
 var PREFERRED_GAP = 59, MIN_GAP = 10, MIN_MARGIN = 16; /* fixed 5 mm (59px, 98px margins) at 300 DPI between every photo, side-by-side and row-to-row; only a sheet too full for it (e.g. couple x10 rows) shrinks the actual gap to the most that fits; photo size never changes. */
@@ -1899,6 +1933,8 @@ var els = {
   drop: $("drop"), preview: $("preview"), status: $("status"),
   browse: $("browseBtn"), remove: $("removeBtn"), file: $("fileInput"),
   personList: $("personList"),
+  cutoutKey: $("cutoutKey"), removeBackground: $("removeBackground"),
+  bgStatus: $("bgStatus"),
   tilt: $("tilt"), tiltOut: $("tiltOut"), tiltReset: $("tiltResetBtn"),
   tiltMinus: $("tiltMinusBtn"), tiltPlus: $("tiltPlusBtn"),
   zoom: $("zoom"), moveX: $("moveX"), moveY: $("moveY"),
@@ -1923,6 +1959,7 @@ var ptypeRadios = Array.prototype.slice.call(
   document.querySelectorAll('input[name="ptype"]'));
 var qtyButtons = Array.prototype.slice.call(
   els.qtyGroup.querySelectorAll("button[data-qty]"));
+var bgBusy = false;
 /* Guarded DOM writes: assigning the value an element already has still
    invalidates style/layout in some browsers, and refresh paths run on
    every selection/switch. Only write what actually changed. */
@@ -2107,6 +2144,7 @@ function createEntry(canvas, name, copies) {
     faces: [], crop: null, photoType: "single", typeMode: "auto",
     brightness: 10, contrast: 5, saturation: 5, highlights: 0, shadows: 5,
     copies: copies, detectToken: 0, cachePrev: null, cacheFull: null,
+    bgState: "",    /* "" | "working" | "done" | "failed" */
     thumbUrl: makeThumb(original)
   };
   e.crop = automaticCrop(original.width, original.height, [], "single");
@@ -2145,7 +2183,11 @@ function renderPersonList() {
       meta.className = "person-meta";
       var nameEl = document.createElement("div");
       nameEl.className = "person-name";
+      var stateEl = document.createElement("div");
+      stateEl.className = "person-state";
+      stateEl.hidden = true;
       meta.appendChild(nameEl);
+      meta.appendChild(stateEl);
       var removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "btn person-remove";
@@ -2164,7 +2206,7 @@ function renderPersonList() {
       copiesRow.appendChild(plusBtn);
       card.appendChild(img); card.appendChild(meta);
       card.appendChild(removeBtn); card.appendChild(copiesRow);
-      card._img = img; card._name = nameEl;
+      card._img = img; card._name = nameEl; card._state = stateEl;
       card._remove = removeBtn; card._minus = minusBtn;
       card._plus = plusBtn; card._out = out;
       (function (id) {
@@ -2202,6 +2244,12 @@ function renderPersonList() {
     setAttr(card, "aria-label", "Edit Person " + (i + 1) +
       (selected ? " (selected)" : ""));
     setText(card._name, "Person " + (i + 1));
+    var gLabel = e.bgState === "working" ? "Processing\u2026"
+      : e.bgState === "done" ? "Background changed"
+      : e.bgState === "failed" ? "Background failed \u2014 original kept" : "";
+    setText(card._state, gLabel);
+    card._state.hidden = !gLabel;
+    card._state.classList.toggle("failed", e.bgState === "failed");
     if (e.thumbUrl && card._img.getAttribute("src") !== e.thumbUrl) {
       card._img.src = e.thumbUrl;
     }
@@ -2555,6 +2603,7 @@ function acceptCanvas(canvas, name, copies) {
   state.photos.push(entry);
   processPhoto(entry);
   selectPhoto(state.photos.length - 1);
+  autoBackgroundOnUpload([entry]);
   return state.photos.length - 1;
 }
 function isSupportedFile(file) {
@@ -2613,6 +2662,7 @@ async function handleFiles(fileList) {
   if (added.length) {
     state.pendingQuantityTouched = false;
     selectPhoto(added[0]);
+    autoBackgroundOnUpload(added.map(function (idx) { return state.photos[idx]; }));
   }
   else refreshControls();
   if (!pendingDetections) setProcessing(false);
@@ -3622,6 +3672,341 @@ els.adjustReset.addEventListener("click", function () {
   saveActive();
   if (state.photos.length) generate();
 });
+/* ================================================================
+   Version 3 — background change with Cutout.pro (bring-your-own-key).
+   The controls are the key paste field beside the border checkbox
+   and the "Remove background" checkbox beside the key (on by
+   default, remembered in localStorage). No key is in this file:
+   the user pastes their own Cutout.pro key, kept only in this
+   browser's localStorage and sent only to Cutout.pro as the APIKEY
+   header. With the checkbox ticked and a key saved, every uploaded
+   photo is processed automatically (one at a time) onto light
+   sky-blue #65C9F3; unticked or without a key nothing is sent and
+   the original is kept, exactly like Version 2.
+   Cutout.pro returns a transparent PNG cut-out, composited here,
+   so the person's original pixels — face included — are preserved
+   exactly and only the background is new. Errors come back as JSON
+   {code, msg} (code 1001 = insufficient balance), sometimes with
+   HTTP 200, so a JSON reply is always treated as an error.
+   ================================================================ */
+var CUTOUT_KEY_STORAGE = "ppsm.cutoutApiKey";
+var REMOVE_BG_STORAGE = "ppsm.removeBackground";
+var CUTOUT_ENDPOINT = "https://www.cutout.pro/api/v1/matting?mattingType=6";
+var BG_HEX = "65C9F3"; /* light sky-blue, always */
+var bgQueue = []; /* pending {entry, key, source, oldW, oldH} */
+
+function setBgStatus(msg, isError) {
+  setText(els.bgStatus, msg);
+  els.bgStatus.classList.toggle("error", !!isError);
+}
+function bgQueued(entry) {
+  return bgQueue.some(function (item) { return item.entry === entry; });
+}
+function loadCutoutKey() {
+  try {
+    var saved = window.localStorage.getItem(CUTOUT_KEY_STORAGE);
+    if (saved) els.cutoutKey.value = saved;
+  } catch (e) { /* storage unavailable (private/embedded): key just won't persist */ }
+}
+function backgroundRemovalEnabled() {
+  return !!(els.removeBackground && els.removeBackground.checked);
+}
+function loadRemoveBackground() {
+  /* Default on; only a saved "0" turns it off. */
+  try {
+    if (window.localStorage.getItem(REMOVE_BG_STORAGE) === "0") {
+      els.removeBackground.checked = false;
+    }
+  } catch (e) { /* storage unavailable: stays on for this session */ }
+}
+function saveRemoveBackground() {
+  try {
+    window.localStorage.setItem(REMOVE_BG_STORAGE,
+      backgroundRemovalEnabled() ? "1" : "0");
+  } catch (e) { /* see loadRemoveBackground */ }
+}
+function cleanApiKey(raw) {
+  /* A key pasted with surrounding quotes or stray spaces/newlines
+     must not break the request: strip them all. */
+  return String(raw || "").trim()
+    .replace(/^["']+|["']+$/g, "").replace(/\s+/g, "");
+}
+function saveCutoutKey() {
+  var key = cleanApiKey(els.cutoutKey.value);
+  try {
+    if (key) window.localStorage.setItem(CUTOUT_KEY_STORAGE, key);
+    else window.localStorage.removeItem(CUTOUT_KEY_STORAGE);
+  } catch (e) { /* see loadCutoutKey */ }
+  /* Queued photos are not sent after the key is deleted. */
+  if (!key) bgQueue.forEach(function (item) { item.key = ""; });
+}
+function finishEntryImageChange(entry) {
+  entry.cachePrev = null; entry.cacheFull = null;
+  entry.sourceVersion = (entry.sourceVersion || 1) + 1;
+  entry.detectToken++; /* a detection for the old image is now stale */
+  entry.thumbUrl = makeThumb(entry.source);
+  if (entry === activeEntry()) {
+    loadEntryToState(entry);
+    syncEditingControls();
+  }
+  generate();
+  refreshControls();
+}
+function applyBackgroundResult(entry, canvas, oldW, oldH) {
+  /* Replace this person's photo with the composited cut-out. The
+     sent image was their straightened photo, so tilt is baked in
+     and resets to 0 with the framing unchanged. Crop centre/size
+     and face boxes scale to the result's dimensions; zoom, Move
+     offsets, photo type, copies and adjustments are untouched. */
+  var capped = capWorking(canvas);
+  var sx = capped.width / Math.max(1, oldW);
+  var sy = capped.height / Math.max(1, oldH);
+  if (entry === activeEntry()) saveActive(); /* keep the latest crop */
+  entry.original = capped;
+  entry.straightened = capped;
+  entry.source = capped;
+  entry.previewBitmap = downscaled(capped, PREVIEW_MAX).canvas;
+  entry.tilt = 0;
+  entry.appliedTilt = 0;
+  if (entry.crop) {
+    entry.crop = { centreX: entry.crop.centreX * sx,
+      centreY: entry.crop.centreY * sy,
+      cropWidth: entry.crop.cropWidth * sx,
+      zoom: entry.crop.zoom,
+      offsetX: entry.crop.offsetX, offsetY: entry.crop.offsetY };
+  }
+  entry.faces = (entry.faces || []).map(function (f) {
+    return { x: f.x * sx, y: f.y * sy, width: f.width * sx, height: f.height * sy };
+  });
+  finishEntryImageChange(entry);
+}
+function canvasToPngBlob(canvas) {
+  return new Promise(function (resolve, reject) {
+    if (canvas.toBlob) {
+      canvas.toBlob(function (blob) {
+        if (blob) resolve(blob);
+        else reject(new Error("Could not encode the photo as PNG."));
+      }, "image/png");
+    } else {
+      try {
+        var bin = atob(canvas.toDataURL("image/png").split(",")[1]);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        resolve(new Blob([bytes], { type: "image/png" }));
+      } catch (e) { reject(e); }
+    }
+  });
+}
+function loadAlphaCanvas(blob) {
+  /* Like loadBlobAsImage but WITHOUT the white fill: the cut-out's
+     transparency must survive until it is composited on the blue. */
+  function draw(source, w, h) {
+    var c = makeCanvas(w, h);
+    c.getContext("2d").drawImage(source, 0, 0);
+    return c;
+  }
+  if (window.createImageBitmap) {
+    return createImageBitmap(blob).then(function (bitmap) {
+      return draw(bitmap, bitmap.width, bitmap.height);
+    });
+  }
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(blob), img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      resolve(draw(img, img.naturalWidth, img.naturalHeight));
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not decode the cut-out image."));
+    };
+    img.src = url;
+  });
+}
+function compositeOnBlue(cutout, width, height) {
+  /* Person pixels exactly as cut out; only the transparent (and
+     semi-transparent edge) pixels take the light sky-blue. */
+  var c = makeCanvas(width, height), ctx = c.getContext("2d");
+  ctx.fillStyle = "#" + BG_HEX;
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(cutout, 0, 0, width, height);
+  return c;
+}
+function cutoutErrorMessage(status, data) {
+  var msg = (data && (data.msg || data.message)) || "";
+  var code = data && data.code;
+  var tag = code != null ? "code " + code : "HTTP " + status;
+  var suffix = msg ? " Cutout.pro said: " +
+    (msg.length > 140 ? msg.slice(0, 140) + "\u2026" : msg) +
+    (/[.!?]$/.test(msg) ? "" : ".") : "";
+  if (code === 1001 || status === 402 ||
+      /insufficient|balance|credit/i.test(msg)) {
+    return "Cutout.pro has no credits left on this key (" + tag + ")." +
+      suffix + " Top up on Cutout.pro, then try again.";
+  }
+  if (status === 401 || status === 403 ||
+      /api ?key|auth|unauthor|invalid/i.test(msg)) {
+    return "That Cutout.pro API key was not accepted (" + tag + ")." +
+      suffix + " Check the key at cutout.pro/user/secret-key and try again.";
+  }
+  if (status === 429 || /rate|limit|too many/i.test(msg)) {
+    return "Cutout.pro rate limit reached (" + tag + ")." + suffix +
+      " Wait a bit, then try again.";
+  }
+  return "Cutout.pro failed (" + tag + ")." + suffix + " Try again.";
+}
+function callCutout(key, imageBlob, width, height) {
+  /* mattingType=6 is Cutout.pro's background remover: multipart
+     file in, transparent PNG out. The blue is applied here by
+     compositing, not by their bgcolor parameter, so the exact
+     colour and edge blending stay under our control. */
+  var form = new FormData();
+  form.append("file", imageBlob, "photo.png");
+  var controller = (typeof AbortController !== "undefined")
+    ? new AbortController() : null;
+  var timer = controller
+    ? setTimeout(function () { controller.abort(); }, 120000) : null;
+  var options = {
+    method: "POST",
+    mode: "cors",
+    credentials: "omit",
+    headers: { "APIKEY": cleanApiKey(key) },
+    body: form
+  };
+  if (controller) options.signal = controller.signal;
+  return fetch(CUTOUT_ENDPOINT, options).then(function (res) {
+    if (timer) clearTimeout(timer);
+    var type = (res.headers && res.headers.get &&
+      res.headers.get("content-type")) || "";
+    if (res.ok && !/json/i.test(type)) return res.blob();
+    /* Error replies are JSON {code, msg}, sometimes with HTTP 200. */
+    return res.text().then(function (text) {
+      var data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { /* non-JSON */ }
+      var err = new Error(cutoutErrorMessage(res.status, data));
+      err.status = res.status;
+      err.code = data && data.code;
+      throw err;
+    });
+  }, function (err) {
+    if (timer) clearTimeout(timer);
+    if (err && err.name === "AbortError") {
+      throw new Error("Cutout.pro took too long and timed out. Try again.");
+    }
+    var detail = (err && err.message) ? " (" + err.message + ")" : "";
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new Error("You appear to be offline, so Cutout.pro could " +
+        "not be reached" + detail + ". Reconnect and try again.");
+    }
+    throw new Error("The browser could not connect to Cutout.pro" +
+      detail + ". This can happen inside an embedded preview, or " +
+      "with an ad-blocker/VPN. Try again, or open this page " +
+      "directly in your browser and retry.");
+  }).then(function (blob) {
+    return loadAlphaCanvas(blob);
+  }).then(function (cutout) {
+    return compositeOnBlue(cutout, width, height);
+  });
+}
+function personLabel(entry) {
+  var idx = state.photos.indexOf(entry);
+  return idx >= 0 ? "Person " + (idx + 1) : "Photo";
+}
+function enqueueBackground(entry, key) {
+  if (entry.bgState === "working" || bgQueued(entry)) return false;
+  if (entry === activeEntry()) saveActive();
+  bgQueue.push({
+    entry: entry, key: key,
+    source: entry.source, oldW: entry.source.width, oldH: entry.source.height
+  });
+  entry.bgState = "working";
+  renderPersonList();
+  processBgQueue();
+  return true;
+}
+function processBgQueue() {
+  if (bgBusy) return;
+  var item = bgQueue.shift();
+  if (!item) return;
+  bgBusy = true;
+  var entry = item.entry;
+  function next() {
+    bgBusy = false;
+    renderPersonList();
+    processBgQueue();
+  }
+  if (state.photos.indexOf(entry) < 0) { next(); return; }
+  if (!item.key) {
+    entry.bgState = "";
+    next();
+    return;
+  }
+  setBgStatus(personLabel(entry) + ": removing background\u2026");
+  canvasToPngBlob(item.source).then(function (blob) {
+    return callCutout(item.key, blob, item.oldW, item.oldH);
+  }).then(function (canvas) {
+    if (state.photos.indexOf(entry) < 0) return; /* removed while working */
+    if (entry === activeEntry()) saveActive();
+    entry.bgState = "done";
+    applyBackgroundResult(entry, canvas, item.oldW, item.oldH);
+    setBgStatus("");
+  }).catch(function (err) {
+    if (state.photos.indexOf(entry) < 0) return;
+    entry.bgState = "failed";
+    setBgStatus(personLabel(entry) + ": " +
+      ((err && err.message) || "Cutout.pro failed.") + " Original kept.", true);
+    renderPersonList();
+  }).then(next, next);
+}
+function autoBackgroundOnUpload(entries) {
+  /* Every upload is processed automatically when the checkbox is
+     ticked and a key is saved. Unticked or no key: nothing is
+     sent and the original is kept, exactly like Version 2. */
+  entries = (entries || []).filter(Boolean);
+  if (!entries.length || !backgroundRemovalEnabled()) return;
+  var key = cleanApiKey(els.cutoutKey.value);
+  if (!key) return; /* no key: original kept, exactly like Version 2 */
+  entries.forEach(function (entry) { enqueueBackground(entry, key); });
+}
+var lastPendingKey = "";
+function processPendingWithKey() {
+  /* Key pasted after upload: process photos not done yet. The
+     same key is not retried on blur after a paste already ran. */
+  if (!backgroundRemovalEnabled()) return;
+  var key = cleanApiKey(els.cutoutKey.value);
+  if (!key || key === lastPendingKey) return;
+  lastPendingKey = key;
+  state.photos.forEach(function (entry) {
+    if (entry.bgState !== "done") enqueueBackground(entry, key);
+  });
+}
+els.cutoutKey.addEventListener("input", saveCutoutKey);
+els.cutoutKey.addEventListener("paste", function () {
+  setTimeout(processPendingWithKey, 0);
+});
+els.cutoutKey.addEventListener("change", processPendingWithKey);
+els.removeBackground.addEventListener("change", function () {
+  saveRemoveBackground();
+  if (backgroundRemovalEnabled()) {
+    /* Ticked with a key already present: process photos not done
+       yet, same as pasting the key after upload. */
+    lastPendingKey = "";
+    processPendingWithKey();
+  } else {
+    /* Unticked: queued photos are not sent. One already in flight
+       finishes; everything after it keeps its original. */
+    bgQueue.forEach(function (item) {
+      item.key = "";
+      if (item.entry.bgState === "working") item.entry.bgState = "";
+    });
+    bgQueue.length = 0;
+    setBgStatus("");
+    renderPersonList();
+  }
+});
+loadCutoutKey();
+loadRemoveBackground();
+
 /* Drag & drop anywhere on the page */
 ["dragenter", "dragover"].forEach(function (ev) {
   document.addEventListener(ev, function (e) {
@@ -3719,6 +4104,15 @@ window.PPSM = {
   sheetItems: sheetItems,
   buildPrintPdfBytes: buildPrintPdfBytes, deliverPrintPdf: deliverPrintPdf,
   isEmbeddedView: isEmbeddedView,
+  autoBackgroundOnUpload: autoBackgroundOnUpload,
+  backgroundRemovalEnabled: backgroundRemovalEnabled,
+  callCutout: callCutout,
+  cutoutErrorMessage: cutoutErrorMessage,
+  compositeOnBlue: compositeOnBlue,
+  cleanApiKey: cleanApiKey,
+  enqueueBackground: enqueueBackground,
+  CUTOUT_ENDPOINT: CUTOUT_ENDPOINT,
+  BG_HEX: BG_HEX,
   state: state, TYPES: TYPES
 };
 

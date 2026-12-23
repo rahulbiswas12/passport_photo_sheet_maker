@@ -4,7 +4,7 @@
 
 ### 👉 [Try it live](https://rahulbiswas12.github.io/passport_photo_sheet_maker/)
 
-No installation. No sign-up. No watermark. Your photo never leaves your device.
+No installation. No sign-up. No watermark.
 
 ---
 
@@ -23,7 +23,7 @@ This tool does the fiddly part for you: exact photo size, correct spacing for cu
 3. **Pick how many** — 3, 6, 9 or 10 copies on one 4 × 6 inch sheet.
 4. **Print or download** — print directly, save a high-quality JPEG, or download a layered PSD for Photoshop.
 
-That's it. The whole thing runs on your phone or computer — nothing is uploaded to any server, so your photo stays private.
+That's it. The sheet making runs on your phone or computer. Optional background removal uses your own Cutout.pro API key — only then is the photo sent to Cutout.pro.
 
 ## Features
 
@@ -37,7 +37,7 @@ That's it. The whole thing runs on your phone or computer — nothing is uploade
 - 🖼️ **High-quality JPEG** export at 300 DPI, ready for any photo printer or print shop
 - 🗂️ **Layered PSD** export for Photoshop — every photo on its own layer, in the classic format that even very old Photoshop versions can open
 - 📱 **Works on phones and desktop** — big tap targets, no sideways scrolling
-- 🔒 **100% private** — processing happens entirely in your browser; your photo is never uploaded anywhere
+- ✂️ **Optional background removal (Version 3)** — paste your own [Cutout.pro](https://www.cutout.pro/user/secret-key) API key, tick "Remove background", and uploads are automatically placed on a light sky-blue background. The key is stored only in your browser. No key or unticked = works exactly as before, photo never leaves your device
 
 ## Printing guide (important for exact size)
 
